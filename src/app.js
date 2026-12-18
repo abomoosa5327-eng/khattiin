@@ -152,25 +152,21 @@ function connectedText(L) { return L.connect ? `ـ${L.ch}ـ` : `ـ${L.ch}`; }
 
 function glyphSpec(L) {
   if (state.form === 'iso') return { text: L.ch, fontSize: GLYPH_SIZE * L.gs, x: L.gx, y: L.gy };
-  const probe = document.createElementNS(SVG_NS, 'text');
-  probe.setAttribute('x', 0); probe.setAttribute('y', 0);
-  probe.setAttribute('text-anchor', 'middle');
-  probe.style.fontFamily = "'Scheherazade New', serif";
-  probe.style.fontWeight = '700';
-  probe.style.fontSize = GLYPH_SIZE + 'px';
-  probe.style.visibility = 'hidden';
-  probe.textContent = connectedText(L);
-  glyphLayer.appendChild(probe);
-  const b = probe.getBBox();
-  glyphLayer.removeChild(probe);
-  const w = Math.max(1, b.width), h = Math.max(1, b.height);
-  const sc = Math.min(84 / w, 84 / h, 1.8);
-  return {
-    text: connectedText(L),
-    fontSize: GLYPH_SIZE * sc,
-    x: 50 - (b.x + w / 2) * sc,
-    y: 50 - (b.y + h / 2) * sc,
-  };
+  const text = connectedText(L);
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  ctx.font = `700 ${GLYPH_SIZE}px 'Scheherazade New', serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const m = ctx.measureText(text);
+  const left = m.actualBoundingBoxLeft || 0;
+  const right = m.actualBoundingBoxRight || 0;
+  const asc = m.actualBoundingBoxAscent || 0;
+  const desc = m.actualBoundingBoxDescent || 0;
+  const w = Math.max(1, left + right), h = Math.max(1, asc + desc);
+  const sc = Math.min(92 / w, 86 / h);
+  const cx = (right - left) / 2, cy = (desc - asc) / 2;
+  return { text, fontSize: GLYPH_SIZE * sc, x: 50 - cx * sc, y: 50 - cy * sc };
 }
 
 /* ============ مشغّل الرسم (شاهد) ============ */
@@ -479,6 +475,10 @@ function openLetter(i) {
   $('#letterChip').textContent = L.ch;
   $('#letterForm').textContent = L.connect ? 'منفصل ومتصل' : 'منفصل';
   const spec = glyphSpec(L);
+  const bg = document.getElementById('boardGroup');
+  if (bg) bg.setAttribute('transform', state.form === 'con'
+    ? 'translate(50,50) scale(0.86) translate(-50,-50)'
+    : 'translate(50,50) scale(0.58) translate(-50,-50)');
   for (const el of [glyphInk, glyphGhost]) {
     el.textContent = spec.text;
     el.style.fontSize = spec.fontSize.toFixed(2) + 'px';
@@ -490,7 +490,8 @@ function openLetter(i) {
     b.classList.toggle('is-on', b.dataset.form === state.form);
   });
   const guide = glyphLayer.querySelector('.guide');
-  if (guide) { guide.setAttribute('y1', L.gy); guide.setAttribute('y2', L.gy); }
+  const gy = state.form === 'con' ? spec.y : L.gy;
+  if (guide) { guide.setAttribute('y1', gy); guide.setAttribute('y2', gy); }
   const prev = LETTERS[(state.idx - 1 + LETTERS.length) % LETTERS.length];
   const next = LETTERS[(state.idx + 1) % LETTERS.length];
   $('#prevName').textContent = prev.name;

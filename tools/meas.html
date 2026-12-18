@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face{font-family:SN;src:url('/src/fonts/ScheherazadeNew-Bold.woff2') format('woff2');font-weight:700}</style>
+</head><body><script>
+const CON={alef:'ـاـ',ba:'ـبـ',ta:'ـتـ',tha:'ـثـ',jeem:'ـجـ',hah:'ـحـ',khah:'ـخـ',dal:'ـدـ',thal:'ـذـ',ra:'ـرـ',zay:'ـزـ',seen:'ـسـ',sheen:'ـشـ',sad:'ـصـ',dad:'ـضـ',taa:'ـطـ',zaa:'ـظـ',ayn:'ـعـ',ghayn:'ـغـ',fa:'ـفـ',qaf:'ـقـ',kaf:'ـكـ',lam:'ـلـ',meem:'ـمـ',noon:'ـنـ',ha:'ـهـ',waw:'ـوـ',ya:'ـيـ'};
+document.fonts.load("700 100px SN").then(()=>{
+ const cv=document.createElement('canvas'),ctx=cv.getContext('2d');
+ ctx.font="700 100px SN"; ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+ const out={};
+ for(const k in CON){const m=ctx.measureText(CON[k]);
+  out[k]=[Math.round(m.actualBoundingBoxLeft+m.actualBoundingBoxRight),Math.round(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)];}
+ document.title=JSON.stringify(out);
+ document.body.textContent=JSON.stringify(out);
+});
+</script></body></html>
