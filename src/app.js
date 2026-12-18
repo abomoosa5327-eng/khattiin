@@ -734,6 +734,7 @@ function setMode(mode) {
 }
 
 function openLetter(i) {
+  document.body.classList.add('is-letter');
   state.idx = (i + LETTERS.length) % LETTERS.length;
   const L = currentLetter();
   const qp = new URLSearchParams(location.search);
@@ -841,6 +842,7 @@ function selfTest() {
 }
 
 function showHome() {
+  document.body.classList.remove('is-letter');
   player.stop();
   viewLetter.hidden = true;
   viewHome.hidden = false;

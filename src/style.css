@@ -472,3 +472,51 @@ html,body{overflow-x:hidden}
   #view-letter .letternav{margin-top:0}
   #view-letter .board{max-height:calc(100dvh - 190px)}
 }
+
+/* ===== أولوية اللوحة على الهاتف (آخر صوتية لحسام) =====
+   اللوحة أكبر وبعرض الشاشة تقريبًا، والعناصر العلوية أصغر، وأزرار الأوضاع أوسع،
+   ويسمح بنزول بسيط للأدوات بدل حشر كل حاجة في شاشة واحدة. */
+@media (max-width:899px){
+  .is-letter .topbar{padding:3px 8px;min-height:0;gap:4px}
+  .is-letter .topbar .brand{display:none}
+  .is-letter .backbtn{width:32px;height:32px;padding:0;gap:0;border-radius:50%;justify-content:center}
+  .is-letter .backbtn span{display:none}
+  .is-letter .backbtn svg{width:16px;height:16px}
+  .is-letter .topbar-side{width:32px}
+
+  #view-letter{height:auto;overflow:visible}
+  #view-letter .letter-head{margin:3px 0 3px;gap:8px;padding:0 10px}
+  #view-letter .letter-title{font-size:17px}
+  #view-letter .letter-sub{font-size:10.5px;margin-top:0}
+  #view-letter .letter-chip{width:30px;height:30px;flex-basis:30px;font-size:18px;border-radius:9px;padding-bottom:4px}
+  #view-letter .scriptswitch{padding:2px;margin-bottom:4px}
+  .sbtn{padding:4px 13px;font-size:12px}
+  .formswitch{padding:2px;margin-bottom:4px}
+  .fbtn{padding:4px 11px;font-size:11.5px}
+  #view-letter .tabs{width:calc(100vw - 16px);max-width:none;padding:3px;gap:4px;margin-bottom:5px}
+  .tab{flex:1 1 0;padding:6px 3px;font-size:12.5px;gap:5px;min-width:0}
+  .tab-n{width:18px;height:18px;font-size:10.5px;flex:0 0 18px}
+  #view-letter .work{gap:6px}
+  #view-letter .stage-wrap{flex:0 0 auto;padding:0 6px}
+  #view-letter .stage{height:auto;width:100%;max-width:100%}
+  #view-letter .board{
+    width:calc(100vw - 12px);height:auto;aspect-ratio:1/1;
+    max-width:calc(100vw - 12px);max-height:none;margin:0 auto;
+  }
+  #view-letter .strokeinfo{font-size:11px;margin:2px 0 0}
+  #view-letter .controls{margin-top:6px;gap:5px;max-width:100%;padding:0 8px}
+  #view-letter .sidebar{gap:6px}
+  .ctrl{padding:7px 11px;font-size:12.5px}
+  .speedbar,.thickbar{padding:6px 9px;max-width:calc(100vw - 16px)}
+  .palette{max-width:calc(100vw - 16px)}
+  .pens{max-width:calc(100vw - 16px)}
+  .letternav{margin-top:6px;gap:8px;padding:0 8px}
+  .letternav .navbtn{flex:1;justify-content:center;padding:8px 10px;font-size:13px}
+}
+
+@media (min-width:560px) and (max-width:899px){
+  #view-letter .board{
+    width:min(calc(100vw - 12px), calc(100dvh - 210px));
+    max-width:min(calc(100vw - 12px), calc(100dvh - 210px));
+  }
+}
