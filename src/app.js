@@ -432,9 +432,9 @@ function renderControls() {
       <div class="speedbar">
         <span class="sb-title">شريط السرعة</span>
         <div class="sb-row">
-          <span class="sb-end">٠٫٢× بطيء</span>
+          <span class="sb-end">٠٫٢× بطيء جدًا</span>
           <input id="speedRange" type="range" min="0.2" max="3" step="0.1" value="${state.speed}" aria-label="شريط السرعة">
-          <span class="sb-end">٣× سريع</span>
+          <span class="sb-end">٣× سريع جدًا</span>
         </div>
         <span class="sb-val" id="speedVal">${spText(state.speed)}</span>
       </div>`;
