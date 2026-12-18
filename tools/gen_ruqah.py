@@ -42,21 +42,48 @@ def fit(ch, box_w=92.0, box_h=86.0):
     return fs, x, y
 
 
-def merge_marks(dabs):
-    """في الرقعة تُرسم النقطتان شرطةً والثلاث ^ في حركة واحدة: نجمع علامات الحرف في ضربة واحدة."""
-    if len(dabs) <= 2:
+DOTS = {'ba': 1, 'ta': 2, 'tha': 3, 'jeem': 1, 'khah': 1, 'dhal': 1, 'zay': 1,
+        'sheen': 3, 'dad': 1, 'zah': 1, 'ghayn': 1, 'fa': 1, 'qaf': 2, 'noon': 1, 'ya': 2}
+
+
+def synth_marks(dabs, mask, lid):
+    """علامات الرقعة تُرسم كما تُكتب: النقطة دائرة صغيرة، والنقطتان شرطة أفقية رفيعة،
+    والثلاث ^ حاد — لا تُترك لأشكال الخط (معيّنات)."""
+    n = DOTS.get(lid, 0)
+    if not dabs:
         return dabs
-    body, marks = dabs[0], dabs[1:]
-    pts = []
-    for st in marks:
-        pts.extend(st)
-    pts.sort(key=lambda p: (-p[0], p[1]))
-    chain = []
-    for p in pts:
-        if chain and math.hypot(p[0] - chain[-1][0], p[1] - chain[-1][1]) < 1.2:
-            continue
-        chain.append(p)
-    return [body, chain]
+    body = dabs[0]
+    if n == 0:
+        return [body]
+    comps = go.components(mask)
+    marks = comps[1:]
+    if not marks:
+        return [body]
+    xs = []; ys = []
+    for a, cm in marks:
+        yy, xx = np.nonzero(cm)
+        xs += [xx.min() / go.S, xx.max() / go.S]
+        ys += [yy.min() / go.S, yy.max() / go.S]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
+    if n == 1:
+        r = min(max(min(w, h) / 2 + 0.6, 2.2), 3.2)
+        return [body, [[round(cx, 1), round(cy, 1), round(r, 1)]]]
+    if n == 2:      # شرطة أفقية رفيعة (تُكتب من اليمين إلى اليسار)
+        ln = max(11.0, min(w * 1.25, 17.0))
+        k = 6
+        return [body, [[round(cx + ln / 2 - ln * i / (k - 1), 1), round(cy, 1), 1.7] for i in range(k)]]
+    # ^ حاد: من الطرف الأيمن إلى القمة ثم الطرف الأيسر
+    ln = max(13.0, min(w * 1.3, 20.0))
+    hh = max(5.0, min(h * 1.35, 8.0))
+    seq = [(cx + ln / 2, y0 + hh * 0.45), (cx, y0), (cx - ln / 2, y0 + hh * 0.45)]
+    out = []
+    for i in range(len(seq) - 1):
+        ax, ay = seq[i]; bx, by = seq[i + 1]
+        for t in (0, 0.34, 0.67):
+            out.append([round(ax + (bx - ax) * t, 1), round(ay + (by - ay) * t, 1), 1.7])
+    out.append([round(seq[-1][0], 1), round(seq[-1][1], 1), 1.7])
+    return [body, out]
 
 
 def main():
@@ -68,9 +95,15 @@ def main():
         ch = L['ch']
         fs, x, y = fit(ch)
         mask = render(ch, fs, x, y)
+        if DOTS.get(L['id'], 0) and len(go.components(mask)) < 2:
+            for _sc in (0.9, 0.82, 0.74, 0.66):
+                _m = render(ch, fs * _sc, x, y)
+                if len(go.components(_m)) >= 2:
+                    fs, mask = fs * _sc, _m
+                    break
         mode = go.START_MODE.get(L['id'], 'topright')
         warn = []
-        dabs = merge_marks(go.build_strokes(mask, mode, warn, L['id'] in ('kaf',)))
+        dabs = synth_marks(go.build_strokes(mask, mode, warn, L['id'] in ('kaf',)), mask, L['id'])
         L['ruq'] = {
             'gs': round(fs / 100, 4), 'gx': round(x, 2), 'gy': round(y, 2),
             'dabs': dabs, 'starts': [[s[0][0], s[0][1]] for s in dabs],
@@ -79,7 +112,13 @@ def main():
         ct = ch + '\u0640' if L['connect'] else '\u0640' + ch
         cfs, cx, cy = fit(ct, 96.0, 80.0)
         cmask = render(ct, cfs, cx, cy)
-        cdabs = merge_marks(go.build_strokes(cmask, mode, warn, L['id'] in ('kaf',)))
+        if DOTS.get(L['id'], 0) and len(go.components(cmask)) < 2:
+            for _sc in (0.9, 0.82, 0.74, 0.66):
+                _m = render(ct, cfs * _sc, cx, cy)
+                if len(go.components(_m)) >= 2:
+                    cfs, cmask = cfs * _sc, _m
+                    break
+        cdabs = synth_marks(go.build_strokes(cmask, mode, warn, L['id'] in ('kaf',)), cmask, L['id'])
         L['ruq']['con'] = {'fs': round(cfs, 2), 'x': round(cx, 2), 'y': round(cy, 2),
                            'dabs': cdabs, 'starts': [[s[0][0], s[0][1]] for s in cdabs]}
         out.append((L['id'], len(dabs), len(cdabs), '; '.join(warn)))

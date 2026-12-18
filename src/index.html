@@ -92,9 +92,9 @@
     </div>
 
     <div class="tabs" role="tablist" aria-label="أوضاع التعلّم">
-      <button class="tab is-on" role="tab" aria-selected="true" data-mode="watch" type="button">شاهد</button>
-      <button class="tab" role="tab" aria-selected="false" data-mode="trace" type="button">تتبّع</button>
-      <button class="tab" role="tab" aria-selected="false" data-mode="write" type="button">اكتب بنفسي</button>
+      <button class="tab is-on" role="tab" aria-selected="true" data-mode="watch" type="button"><span class="tab-n">١</span>شاهد</button>
+      <button class="tab" role="tab" aria-selected="false" data-mode="trace" type="button"><span class="tab-n">٢</span>تتبّع</button>
+      <button class="tab" role="tab" aria-selected="false" data-mode="write" type="button"><span class="tab-n">٣</span>اكتب بنفسي</button>
     </div>
 
     <div class="work">
@@ -105,7 +105,8 @@
             <g id="boardGroup" transform="translate(50,50) scale(0.58) translate(-50,-50)">
             <line class="guide" x1="6" y1="74" x2="94" y2="74"/>
             <defs><clipPath id="inkClip"><text id="clipText" class="glyph" text-anchor="middle"></text></clipPath></defs>
-            <g clip-path="url(#inkClip)"><g id="drawGroup"></g></g>
+            <g id="ghostGroup"></g>
+            <g><g id="drawGroup"></g></g>
             <text class="glyph ghost" id="glyphGhost" x="0" y="0" text-anchor="middle"></text>
             <text class="glyph ink" id="glyphInk" x="0" y="0" text-anchor="middle"></text>
             <polyline class="pen-trail" id="penTrail" points=""/>

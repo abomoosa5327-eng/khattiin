@@ -42,6 +42,7 @@ const state = {
   modelOn: true,
   form: 'iso',
   script: localStorage.getItem('khattiin.script') || 'naskh',
+  repeat: localStorage.getItem('khattiin.repeat') !== '0',
 };
 
 const COLORS = [
@@ -88,6 +89,7 @@ class Ink {
   bind() {
     const cv = this.c;
     cv.addEventListener('pointerdown', e => {
+      if (state.mode === 'watch') return;
       if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
       cv.setPointerCapture(e.pointerId);
@@ -225,6 +227,22 @@ function glyphSpec(L) {
   return { text: s.text, fontSize: s.fs, x: s.x, y: s.y };
 }
 
+function buildGhost(letter) {
+  const g = document.getElementById('ghostGroup');
+  if (!g) return;
+  g.innerHTML = '';
+  const src = scriptSrc(letter);
+  for (const st of (src.dabs || [])) {
+    for (const [x, y, r] of st) {
+      const c = document.createElementNS(SVG_NS, 'circle');
+      c.setAttribute('cx', x); c.setAttribute('cy', y);
+      c.setAttribute('r', Math.max(0.9, st.length === 1 ? r * 0.82 : r));
+      c.setAttribute('class', 'ghostdot');
+      g.appendChild(c);
+    }
+  }
+}
+
 /* ============ مشغّل الرسم (شاهد) ============ */
 const GAP = 260;   // وقفة قصيرة بين ضربة وضربة
 
@@ -238,12 +256,12 @@ class Player {
     this.segs = []; this.total = 0; this.vt = 0;
     this.playing = false; this.raf = 0; this.last = 0;
   }
-  stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+  stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); }
   badge(pt, num) {
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute('class', 'smark');
     const c = document.createElementNS(SVG_NS, 'circle');
-    c.setAttribute('cx', pt[0]); c.setAttribute('cy', pt[1]); c.setAttribute('r', 4.6);
+    c.setAttribute('cx', pt[0]); c.setAttribute('cy', pt[1]); c.setAttribute('r', 3.8);
     const tx = document.createElementNS(SVG_NS, 'text');
     tx.setAttribute('x', pt[0]); tx.setAttribute('y', pt[1]);
     tx.setAttribute('text-anchor', 'middle');
@@ -272,7 +290,8 @@ class Player {
       const seg = { idx: si, pts: stroke, dabs: [], len: 0, start: t, dur: 0, isDot, badge: null };
       let acc = 0;
       for (let i = 0; i < stroke.length; i++) {
-        const [x, y, r] = stroke[i];
+        const [x, y, r0] = stroke[i];
+        const r = stroke.length === 1 ? r0 * 0.82 : r0;
         const c = document.createElementNS(SVG_NS, 'circle');
         c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 0);
         c.setAttribute('class', 'drawdot');
@@ -290,6 +309,7 @@ class Player {
       t += seg.dur + GAP;
     }
     this.total = Math.max(1, t - GAP + 280);
+    buildGhost(letter);
     this.apply(0);
   }
   apply(vt) {
@@ -388,11 +408,18 @@ class Player {
     this.apply(this.total);
     pen.style.opacity = '0';
     penTrail.style.opacity = '0';
-    glyphInk.classList.add('show');
-    drawGroup.classList.add('hide');
+    drawGroup.classList.remove('hide');
     for (const s of this.segs) s.badge.setAttribute('class', 'smark is-done');
     if (strokeInfo) { strokeInfo.hidden = false; strokeInfo.innerHTML = 'الحرف كاملًا — اضغط «إعادة العرض» للتكرار'; }
     setPauseLabel(false);
+    if (state.repeat && state.mode === 'watch') {
+      clearTimeout(this.loopT);
+      this.loopT = setTimeout(() => {
+        if (!state.repeat || state.mode !== 'watch') return;
+        this.vt = 0;
+        this.play();
+      }, 900);
+    }
   }
 }
 const player = new Player();
@@ -408,16 +435,15 @@ function buildModel(letter) {
   const k = state.form === 'con' ? 0.86 : 0.58;   // نفس تحويل مجموعة السبورة
   ctx.clearRect(0, 0, N, N);
   ctx.fillStyle = '#000';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  const spec = glyphSpec(letter);
-  ctx.save();
-  ctx.translate(50 * sc, 50 * sc);
-  ctx.scale(k, k);
-  ctx.translate(-50 * sc, -50 * sc);
-  ctx.font = `700 ${spec.fontSize * sc}px ${scriptFont()}`;
-  ctx.fillText(spec.text, spec.x * sc, spec.y * sc);
-  ctx.restore();
+  // النموذج يُرسم من نفس ضربات السبورة: ما يراه المتعلّم هو ما يُقاس عليه
+  const srcD = scriptSrc(letter);
+  for (const st of (srcD.dabs || [])) {
+    for (const [x, y, r] of st) {
+      ctx.beginPath();
+      ctx.arc((50 + k * (x - 50)) * sc, (50 + k * (y - 50)) * sc, Math.max(0.9, (st.length === 1 ? r * 0.82 : r) * k * sc), 0, 6.2832);
+      ctx.fill();
+    }
+  }
   const data = ctx.getImageData(0, 0, N, N).data;
   const grid = new Uint8Array(N * N);
   let count = 0;
@@ -552,6 +578,7 @@ function renderControls() {
     controls.innerHTML = `
       <button class="ctrl" id="replayBtn" type="button">${ICON.replay}<span>إعادة العرض</span></button>
       <button class="ctrl" id="pauseBtn" type="button">${ICON.pause}<span>إيقاف مؤقت</span></button>
+      <button class="ctrl ${state.repeat ? 'is-on' : ''}" id="repeatBtn" type="button">${ICON.replay}<span>تكرار ${state.repeat ? 'مفعّل' : 'متوقف'}</span></button>
       <div class="speedbar">
         <span class="sb-title">شريط السرعة</span>
         <div class="sb-row">
@@ -563,6 +590,12 @@ function renderControls() {
       </div>`;
     $('#replayBtn').onclick = () => { player.build(currentLetter()); player.play(); };
     $('#pauseBtn').onclick = () => { player.playing ? player.pause() : player.play(); };
+    $('#repeatBtn').onclick = () => {
+      state.repeat = !state.repeat;
+      localStorage.setItem('khattiin.repeat', state.repeat ? '1' : '0');
+      if (state.repeat && !player.playing && player.vt >= player.total) { player.vt = 0; player.play(); }
+      renderControls();
+    };
     const rng = $('#speedRange', controls);
     rng.oninput = () => {
       state.speed = clamp(parseFloat(rng.value) || 1, 0.2, 3);
@@ -641,6 +674,7 @@ function setMode(mode) {
   });
   board.classList.remove('mode-watch', 'mode-trace', 'mode-write');
   board.classList.add('mode-' + mode);
+  canvas.style.pointerEvents = mode === 'watch' ? 'none' : 'auto';
   ink.clear();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
@@ -704,6 +738,7 @@ function openLetter(i) {
   if (mm && ['watch','trace','write'].includes(mm)) state.mode = mm;
   setMode(state.mode);
   const dbg = qs.get('t');
+  if (dbg !== null) state.repeat = false;
   if (dbg !== null && state.mode === 'watch') {
     const f = clamp(parseFloat(dbg) || 0, 0, 1);
     if (f >= 1) { player.done(); }
