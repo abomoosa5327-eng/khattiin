@@ -879,6 +879,7 @@ function openLetter(i) {
   $('#prevName').textContent = prev.name;
   $('#nextName').textContent = next.name;
   setMode(state.mode);
+  const qs = new URLSearchParams(location.search);
   const dbg = qs.get('t');
   if (dbg !== null) state.repeat = false;
   if (dbg !== null && state.mode === 'watch') {
