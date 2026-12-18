@@ -5,6 +5,8 @@ import json, re, sys, math
 from PIL import Image, ImageDraw, ImageFont
 
 FONT_FILE = 'src/fonts/ScheherazadeNew-Bold.ttf'
+import sys as _s
+if 'ruq' in _s.argv: FONT_FILE = 'src/fonts/ArefRuqaa-Bold.ttf'
 NUMF = 'src/fonts/Tajawal-Bold.ttf'
 TILE = 300
 COLS = 7
@@ -24,6 +26,9 @@ for i, L in enumerate(letters):
     if form == 'iso':
         text, fs, x, y = L['ch'], 100 * L['gs'], L['gx'], L['gy']
         dabs = L['iso']['dabs']
+    elif form == 'ruq':
+        text, fs, x, y = L['ch'], 100 * L['ruq']['gs'], L['ruq']['gx'], L['ruq']['gy']
+        dabs = L['ruq']['dabs']
     else:
         text = L['ch'] + '\u0640' if L['connect'] else '\u0640' + L['ch']
         fs, x, y = L['con']['fs'], L['con']['x'], L['con']['y']
