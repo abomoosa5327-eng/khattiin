@@ -1,4 +1,4 @@
-window.onerror = function(m){ document.title = 'JSERR ' + m; };
+window.onerror = function(m){ document.title = 'JSERR ' + m; try { var p=document.createElement('pre'); p.id='jserr'; p.textContent='JSERR '+m; p.style.cssText='position:fixed;top:0;right:0;z-index:99999;background:#fee;color:#900;font:14px monospace;padding:8px'; document.body.appendChild(p); } catch(e){} };
 'use strict';
 
 /* ============ أدوات عامة ============ */
@@ -427,6 +427,19 @@ class Player {
 }
 const player = new Player();
 
+function dilateMask(arr, N, R) {
+  const out = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (!arr[y * N + x]) continue;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const yy = y + dy, xx = x + dx;
+      if (yy < 0 || xx < 0 || yy >= N || xx >= N) continue;
+      out[yy * N + xx] = 1;
+    }
+  }
+  return out;
+}
+
 /* ============ نموذج الحرف للتقييم ============ */
 let model = null;
 function buildModel(letter) {
@@ -440,6 +453,20 @@ function buildModel(letter) {
   ctx.fillStyle = '#000';
   // النموذج يُرسم من نفس ضربات السبورة: ما يراه المتعلّم هو ما يُقاس عليه
   const srcD = scriptSrc(letter);
+  const strokeMasks = [];
+  for (const st of (srcD.dabs || [])) {
+    ctx.clearRect(0, 0, N, N);
+    for (const [x, y, r] of st) {
+      ctx.beginPath();
+      ctx.arc((50 + k * (x - 50)) * sc, (50 + k * (y - 50)) * sc, Math.max(0.9, (st.length === 1 ? r * 0.68 : r) * k * sc), 0, 6.2832);
+      ctx.fill();
+    }
+    const d2 = ctx.getImageData(0, 0, N, N).data;
+    const m = new Uint8Array(N * N);
+    for (let i = 0; i < N * N; i++) if (d2[i * 4 + 3] > 60) m[i] = 1;
+    strokeMasks.push(m);
+  }
+  ctx.clearRect(0, 0, N, N);
   for (const st of (srcD.dabs || [])) {
     for (const [x, y, r] of st) {
       ctx.beginPath();
@@ -485,7 +512,24 @@ function buildModel(letter) {
       dots.push(px);
     }
   }
-  // توسيع النموذج خليتين
+  // الجسم والنقط يُفصلان حسب تقسيم الضربات في البيانات نفسها
+  if (strokeMasks.length > 1) {
+    body.fill(0);
+    for (let i = 0; i < N * N; i++) if (strokeMasks[0][i]) body[i] = 1;
+    dots.length = 0;
+    for (let si = 1; si < strokeMasks.length; si++) {
+      const px = [];
+      for (let i = 0; i < N * N; i++) if (strokeMasks[si][i]) px.push(i);
+      if (!px.length) continue;
+      let sx = 0, sy = 0;
+      for (const i of px) { sx += i % N; sy += (i / N) | 0; }
+      px.cx = sx / px.length; px.cy = sy / px.length;
+      dots.push(px);
+    }
+  }
+
+  // توسيع النموذج خليتين (للدقة) وأربع خلايا (لسماحية الإزاحة)
+  const dilTol = dilateMask(grid, N, 4);
   const dil = new Uint8Array(N * N);
   const R = 2;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -511,13 +555,14 @@ function buildModel(letter) {
       }
     }
   }
+  const baseTol = dilateMask(base, N, 4);
   let bHit = 0, bDrawn = 0, bIn = 0;
-  for (let i = 0; i < N * N; i++) { if (base[i]) { bDrawn++; if (body[i]) bHit++; if (dil[i]) bIn++; } }
+  for (let i = 0; i < N * N; i++) { if (baseTol[i]) { bDrawn++; if (body[i]) bHit++; if (dilTol[i]) bIn++; } }
   let bodyTotal = 0;
   for (let i = 0; i < N * N; i++) if (body[i]) bodyTotal++;
   const baseCover = bodyTotal ? bHit / bodyTotal : 0;
   const basePrec = bDrawn ? bIn / bDrawn : 0;
-  model = { N, grid, dil, count, body, dots, baseCover, basePrec };
+  model = { N, grid, dil, dilTol, count, body, dots, baseCover, basePrec };
 }
 
 function evaluate() {
@@ -526,7 +571,7 @@ function evaluate() {
     showScore('', 'ارسم الحرف أولًا ثم اضغط «تقييم».');
     return;
   }
-  const { N, dil, body, dots } = model;
+  const { N, dil, dilTol, body, dots } = model;
   const drawn = new Uint8Array(N * N);
   let drawnCount = 0;
   for (const s of ink.strokes) {
@@ -542,23 +587,26 @@ function evaluate() {
       }
     }
   }
-  // ١) تغطية جسم الحرف (بسماحية ١٥٪)
+  // سماحية إزاحة بسيطة: أثر المتعلّم يُوسَّع خليتين قبل قياس التغطية والنقط،
+  // فالرسم الصحيح المزحزح قليلًا لا يُعاقب.
+  const drawnTol = dilateMask(drawn, N, 4);
+  // ١) تغطية جسم الحرف
   let bodyTotal = 0, bodyHit = 0;
-  for (let i = 0; i < N * N; i++) if (body[i]) { bodyTotal++; if (drawn[i]) bodyHit++; }
+  for (let i = 0; i < N * N; i++) if (body[i]) { bodyTotal++; if (drawnTol[i]) bodyHit++; }
   const cover = bodyTotal ? bodyHit / bodyTotal : 0;
   // ٢) الرسم خارج الحرف (بسماحية ٢٥٪)
   let inside = 0;
-  for (let i = 0; i < N * N; i++) if (drawn[i] && dil[i]) inside++;
+  for (let i = 0; i < N * N; i++) if (drawn[i] && dilTol[i]) inside++;
   const prec = drawnCount ? inside / drawnCount : 0;
   // ٣) النقط: كل نقطة لازم يكون عليها حبر
   let dotsOk = 0;
   for (const d of dots) {
     // النقطة تُحتسب إن وقع حبر المتعلّم على مركزها (أو ١٥٪ من مساحتها)
     let hit = 0;
-    for (const i of d) if (drawn[i]) hit++;
+    for (const i of d) if (drawnTol[i]) hit++;
     const near = (() => {
       const cx = Math.round(d.cx), cy = Math.round(d.cy);
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
         const yy = cy + dy, xx = cx + dx;
         if (yy < 0 || xx < 0 || yy >= N || xx >= N) continue;
         if (drawn[yy * N + xx]) return true;
@@ -570,10 +618,11 @@ function evaluate() {
   const dotsMissed = dots.length - dotsOk;
 
   const { baseCover, basePrec } = model;
-  const cov = baseCover > 0 ? clamp(cover / baseCover, 0, 1) : clamp(cover, 0, 1);
-  const prc = basePrec > 0 ? clamp(prec / basePrec, 0, 1) : clamp(prec, 0, 1);
+  const cov = baseCover > 0 ? clamp(cover / (0.90 * baseCover), 0, 1) : clamp(cover, 0, 1);
+  const prc = basePrec > 0 ? clamp(prec / (0.95 * basePrec), 0, 1) : clamp(prec, 0, 1);
   const dotsOkR = dots.length ? dotsOk / dots.length : 1;
-  const score = Math.round(clamp(100 * (0.55 * cov + 0.30 * prc + 0.15 * dotsOkR), 0, 100));
+  let score = Math.round(clamp(100 * (0.55 * cov + 0.30 * prc + 0.15 * dotsOkR), 0, 100));
+  if (dotsMissed > 0) score = Math.min(score, 100 - 12 * dotsMissed);
   const bodyPen = (1 - cov) * 55;
   const precPen = (1 - prc) * 30;
 
@@ -813,31 +862,44 @@ function demoFill(L) {
 }
 
 function selfTest() {
-  const out = [];
+  const res = { perfect: [], shift: [], nodots: [] };
   const saveS = state.script, saveF = state.form, saveM = state.mode;
   state.mode = 'write';
+  const bw = (canvas.getBoundingClientRect().width) || 390;
+  const w0 = state.size * 1000 / bw;
+  const fill = (L, k, dx, dy, dropMarks) => {
+    ink.clear();
+    const src = scriptSrc(L);
+    const list = (src.dabs || []).slice();
+    if (dropMarks && list.length > 1) list.pop();
+    for (const st of list) {
+      const pts = st.map(p => [(50 + k * (p[0] - 50)) * 10 + dx, (50 + k * (p[1] - 50)) * 10 + dy]);
+      ink.strokes.push({ color: '#000', w: w0, pen: 'qalam', points: pts.length === 1 ? [pts[0], pts[0]] : pts });
+    }
+    evaluate();
+    const t = scoreNum.textContent.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    return parseInt(t.replace(/[^0-9]/g, ''), 10) || 0;
+  };
   for (const sc of ['naskh', 'ruq']) {
     for (const f of ['iso', 'con']) {
       state.script = sc; state.form = f;
+      const k = f === 'con' ? 0.86 : 0.58;
       for (const L of LETTERS) {
         buildModel(L);
-        ink.clear();
-        const src = scriptSrc(L), k = f === 'con' ? 0.86 : 0.58;
-        for (const st of (src.dabs || [])) {
-          const pts = st.map(p => [(50 + k * (p[0] - 50)) * 10, (50 + k * (p[1] - 50)) * 10]);
-          ink.strokes.push({ color: '#000', w: state.size * 1000 / ((canvas.getBoundingClientRect().width) || 390), pen: 'qalam',
-                             points: pts.length === 1 ? [pts[0], pts[0]] : pts });
-        }
-        evaluate();
-        out.push(sc + '/' + f + '/' + L.id + '=' + scoreNum.textContent);
+        res.perfect.push(fill(L, k, 0, 0, false));
+        res.shift.push(fill(L, k, 22, 14, false));
+        res.nodots.push(fill(L, k, 0, 0, true));
       }
     }
   }
   state.script = saveS; state.form = saveF; state.mode = saveM;
+  const stat = a => {
+    const n100 = a.filter(v => v === 100).length;
+    return 'n=' + a.length + ' full=' + n100 + ' min=' + Math.min.apply(null, a) + ' avg=' + (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
+  };
   const pre = document.createElement('pre');
-  pre.id = 'selftestout';
-  pre.textContent = out.map(x => x.split('/').slice(0, 2).join('/') + ' ' + x.split('/')[2]).join('\n');
-  pre.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;color:#000;font:12px monospace;white-space:pre;padding:8px;overflow:auto';
+  pre.textContent = 'PERFECT ' + stat(res.perfect) + '\nSHIFT ' + stat(res.shift) + '\nNODOTS ' + stat(res.nodots);
+  pre.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;color:#000;font:20px monospace;white-space:pre;padding:14px;overflow:auto';
   document.body.appendChild(pre);
 }
 

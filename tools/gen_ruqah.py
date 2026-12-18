@@ -73,14 +73,18 @@ def synth_marks(dabs, mask, lid):
         ln = max(16.0, min(w * 1.5, 22.0))
         k = 11
         return [body, [[round(cx + ln / 2 - ln * i / (k - 1), 1), round(cy, 1), 2.5] for i in range(k)]]
-    # ^ حاد: ثلاث نقط منفصلة — يمين أسفل، قمة، يسار أسفل
+    # ^ حاد: يُكتب بضربة واحدة متصلة — زاوية واضحة، لا ثلاث دوائر منفصلة
     ln = max(19.0, min(w * 1.7, 26.0))
     hh = max(9.0, min(h * 1.7, 13.0))
-    pts = [(cx + ln / 2, y0 + hh * 0.55), (cx, y0), (cx - ln / 2, y0 + hh * 0.55)]
+    ax, ay = cx + ln / 2, y0 + hh * 0.55
+    bx, by = cx, y0
+    dx_, dy_ = cx - ln / 2, y0 + hh * 0.55
     out = []
-    for (px, py) in pts:
-        out.append([round(px, 1), round(py, 1), 2.9])
-        out.append([round(px + 0.9, 1), round(py + 0.5, 1), 2.6])
+    for (px, py), (qx, qy) in (((ax, ay), (bx, by)), ((bx, by), (dx_, dy_))):
+        for i in range(4):
+            t = i / 4
+            out.append([round(px + (qx - px) * t, 1), round(py + (qy - py) * t, 1), 2.6])
+    out.append([round(dx_, 1), round(dy_, 1), 2.6])
     return [body, out]
 
 
