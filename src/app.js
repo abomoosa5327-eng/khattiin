@@ -35,6 +35,7 @@ const state = {
   color: localStorage.getItem('khattiin.color') || '#0F7A4A',
   size: +(localStorage.getItem('khattiin.size') || 9),
   modelOn: true,
+  form: 'iso',
 };
 
 const COLORS = ['#0F7A4A', '#0B3A6C', '#C49A52', '#B82828', '#1E1B2E'];
@@ -145,6 +146,32 @@ class Ink {
   isEmpty() { return this.strokes.length === 0; }
 }
 const ink = new Ink(canvas);
+
+/* ============ شكل الحرف (منفصل/متصل) ============ */
+function connectedText(L) { return L.connect ? `ـ${L.ch}ـ` : `ـ${L.ch}`; }
+
+function glyphSpec(L) {
+  if (state.form === 'iso') return { text: L.ch, fontSize: GLYPH_SIZE * L.gs, x: L.gx, y: L.gy };
+  const probe = document.createElementNS(SVG_NS, 'text');
+  probe.setAttribute('x', 0); probe.setAttribute('y', 0);
+  probe.setAttribute('text-anchor', 'middle');
+  probe.style.fontFamily = "'Scheherazade New', serif";
+  probe.style.fontWeight = '700';
+  probe.style.fontSize = GLYPH_SIZE + 'px';
+  probe.style.visibility = 'hidden';
+  probe.textContent = connectedText(L);
+  glyphLayer.appendChild(probe);
+  const b = probe.getBBox();
+  glyphLayer.removeChild(probe);
+  const w = Math.max(1, b.width), h = Math.max(1, b.height);
+  const sc = Math.min(84 / w, 84 / h, 1.8);
+  return {
+    text: connectedText(L),
+    fontSize: GLYPH_SIZE * sc,
+    x: 50 - (b.x + w / 2) * sc,
+    y: 50 - (b.y + h / 2) * sc,
+  };
+}
 
 /* ============ مشغّل الرسم (شاهد) ============ */
 class Player {
@@ -261,8 +288,9 @@ function buildModel(letter) {
   ctx.fillStyle = '#000';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 ${GLYPH_SIZE * letter.gs * sc}px 'Scheherazade New', serif`;
-  ctx.fillText(letter.ch, letter.gx * sc, letter.gy * sc);
+  const spec = glyphSpec(letter);
+  ctx.font = `700 ${spec.fontSize * sc}px 'Scheherazade New', serif`;
+  ctx.fillText(spec.text, spec.x * sc, spec.y * sc);
   const data = ctx.getImageData(0, 0, N, N).data;
   const grid = new Uint8Array(N * N);
   let count = 0;
@@ -343,7 +371,9 @@ function setPauseLabel(playing) {
 
 function renderControls() {
   scoreCard.hidden = true;
-  if (state.mode === 'watch') {
+  if (state.mode === 'watch' && state.form === 'con') {
+    controls.innerHTML = `<span class="hint">هذا شكل الحرف متصلًا بغيره. اختر «تتبّع» لترسمه فوق النموذج.</span>`;
+  } else if (state.mode === 'watch') {
     controls.innerHTML = `
       <button class="ctrl" id="replayBtn" type="button">${ICON.replay}<span>إعادة العرض</span></button>
       <button class="ctrl" id="pauseBtn" type="button">${ICON.pause}<span>إيقاف مؤقت</span></button>
@@ -417,8 +447,16 @@ function setMode(mode) {
   ink.clear();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
-    player.build(currentLetter());
-    player.play();
+    if (state.form === 'con') {
+      player.stop();
+      drawGroup.innerHTML = '';
+      drawGroup.classList.add('hide');
+      pen.style.opacity = '0';
+      glyphInk.classList.add('show');
+    } else {
+      player.build(currentLetter());
+      player.play();
+    }
   } else {
     player.stop();
     pen.style.opacity = '0';
@@ -431,19 +469,26 @@ function setMode(mode) {
 function openLetter(i) {
   state.idx = (i + LETTERS.length) % LETTERS.length;
   const L = currentLetter();
+  const qp = new URLSearchParams(location.search);
+  const ff = qp.get('f');
+  if (ff === 'con' || ff === 'iso') state.form = ff;
   viewHome.hidden = true;
   viewLetter.hidden = false;
   backBtn.hidden = false;
   $('#letterTitle').textContent = L.name;
   $('#letterChip').textContent = L.ch;
   $('#letterForm').textContent = L.connect ? 'منفصل ومتصل' : 'منفصل';
+  const spec = glyphSpec(L);
   for (const el of [glyphInk, glyphGhost]) {
-    el.textContent = L.ch;
-    el.style.fontSize = (GLYPH_SIZE * L.gs).toFixed(2) + 'px';
-    el.setAttribute('x', L.gx);
-    el.setAttribute('y', L.gy);
+    el.textContent = spec.text;
+    el.style.fontSize = spec.fontSize.toFixed(2) + 'px';
+    el.setAttribute('x', spec.x);
+    el.setAttribute('y', spec.y);
     el.removeAttribute('transform');
   }
+  $$('.fbtn').forEach(b => {
+    b.classList.toggle('is-on', b.dataset.form === state.form);
+  });
   const guide = glyphLayer.querySelector('.guide');
   if (guide) { guide.setAttribute('y1', L.gy); guide.setAttribute('y2', L.gy); }
   const prev = LETTERS[(state.idx - 1 + LETTERS.length) % LETTERS.length];
@@ -499,6 +544,11 @@ function buildGrid() {
 
 /* ============ الأحداث ============ */
 $$('.tab').forEach(t => t.onclick = () => setMode(t.dataset.mode));
+$$('.fbtn').forEach(b => b.onclick = () => {
+  if (state.form === b.dataset.form) return;
+  state.form = b.dataset.form;
+  openLetter(state.idx);
+});
 $('#prevLetter').onclick = () => { location.hash = 'letter/' + LETTERS[(state.idx - 1 + LETTERS.length) % LETTERS.length].id; };
 $('#nextLetter').onclick = () => { location.hash = 'letter/' + LETTERS[(state.idx + 1) % LETTERS.length].id; };
 backBtn.onclick = () => { location.hash = ''; };
