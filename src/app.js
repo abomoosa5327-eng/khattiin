@@ -152,22 +152,8 @@ const ink = new Ink(canvas);
 function connectedText(L) { return L.connect ? `${L.ch}ـ` : `ـ${L.ch}`; }
 
 function glyphSpec(L) {
-  if (state.form === 'iso') return { text: L.ch, fontSize: GLYPH_SIZE * L.gs, x: L.gx, y: L.gy };
-  const text = connectedText(L);
-  const cv = document.createElement('canvas');
-  const ctx = cv.getContext('2d');
-  ctx.font = `700 ${GLYPH_SIZE}px 'Scheherazade New', serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  const m = ctx.measureText(text);
-  const left = m.actualBoundingBoxLeft || 0;
-  const right = m.actualBoundingBoxRight || 0;
-  const asc = m.actualBoundingBoxAscent || 0;
-  const desc = m.actualBoundingBoxDescent || 0;
-  const w = Math.max(1, left + right), h = Math.max(1, asc + desc);
-  const sc = Math.min(92 / w, 86 / h);
-  const cx = (right - left) / 2, cy = (desc - asc) / 2;
-  return { text, fontSize: GLYPH_SIZE * sc, x: 50 - cx * sc, y: 50 - cy * sc };
+  if (state.form === 'iso') return { text: L.ch, fontSize: 100 * L.gs, x: L.gx, y: L.gy };
+  return { text: connectedText(L), fontSize: L.con.fs, x: L.con.x, y: L.con.y };
 }
 
 /* ============ مشغّل الرسم (شاهد) ============ */
@@ -183,52 +169,64 @@ class Player {
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
     this.segs = []; this.total = 0; this.vt = 0;
+    const dabs = (state.form === 'con' ? letter.con.dabs : letter.iso.dabs) || [];
     let t = 0;
-    for (const s of letter.strokes) {
-      if (s.dot) {
+    for (const stroke of dabs) {
+      const isDot = stroke.length === 1;
+      const seg = { type: 'stroke', pts: stroke, dabs: [], len: 0, start: t, dur: 0 };
+      let acc = 0;
+      for (let i = 0; i < stroke.length; i++) {
+        const [x, y, r] = stroke[i];
         const c = document.createElementNS(SVG_NS, 'circle');
-        c.setAttribute('cx', s.dot[0]); c.setAttribute('cy', s.dot[1]);
-        c.setAttribute('r', 0);
+        c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 0);
         c.setAttribute('class', 'drawdot');
         drawGroup.appendChild(c);
-        this.segs.push({ type: 'dot', el: c, cx: s.dot[0], cy: s.dot[1], r: s.dot[2] * 1.45, start: t, dur: 260 });
-        t += 260;
-      } else {
-        const p = document.createElementNS(SVG_NS, 'path');
-        p.setAttribute('d', s.d);
-        p.setAttribute('class', 'drawpath');
-        p.setAttribute('stroke-width', s.w || MASK_W);
-        drawGroup.appendChild(p);
-        const len = p.getTotalLength() || 60;
-        const dur = clamp(len * 9, 260, 1100);
-        p.setAttribute('stroke-dasharray', `${len} ${len}`);
-        p.setAttribute('stroke-dashoffset', len);
-        this.segs.push({ type: 'path', el: p, len, start: t, dur });
-        t += dur;
+        if (i > 0) {
+          const [px, py] = stroke[i-1];
+          acc += Math.hypot(x - px, y - py);
+        }
+        seg.dabs.push({ el: c, cx: x, cy: y, r, s: acc });
       }
+      seg.len = acc;
+      seg.dur = isDot ? 240 : clamp(acc * 9, 320, 1600);
+      this.segs.push(seg);
+      t += seg.dur;
     }
-    this.total = t + 120;
+    this.total = t + 140;
     this.apply(0);
   }
   apply(vt) {
+    const RAMP = 6;
     for (const s of this.segs) {
-      const local = clamp((vt - s.start) / s.dur, 0, 1);
-      if (s.type === 'dot') {
-        s.el.setAttribute('r', (s.r * local).toFixed(2));
-      } else {
-        s.el.setAttribute('stroke-dashoffset', (s.len * (1 - local)).toFixed(2));
+      const p = clamp((vt - s.start) / s.dur, 0, 1);
+      if (s.dabs.length === 1) {
+        s.dabs[0].el.setAttribute('r', (s.dabs[0].r * p).toFixed(2));
+        continue;
+      }
+      const head = p * s.len;
+      for (const d of s.dabs) {
+        const grow = clamp((head - d.s + RAMP) / RAMP, 0, 1);
+        d.el.setAttribute('r', (d.r * grow).toFixed(2));
       }
     }
     // القلم
     const active = this.segs.find(s => vt >= s.start && vt <= s.start + s.dur);
     if (active) {
       pen.style.opacity = '1';
-      if (active.type === 'dot') {
-        pen.setAttribute('cx', active.cx); pen.setAttribute('cy', active.cy);
+      const p = clamp((vt - active.start) / active.dur, 0, 1);
+      if (active.dabs.length === 1) {
+        pen.setAttribute('cx', active.dabs[0].cx);
+        pen.setAttribute('cy', active.dabs[0].cy);
       } else {
-        const f = clamp((vt - active.start) / active.dur, 0, 1);
-        const pt = active.el.getPointAtLength(active.len * f);
-        pen.setAttribute('cx', pt.x.toFixed(2)); pen.setAttribute('cy', pt.y.toFixed(2));
+        const head = p * active.len;
+        let a = active.dabs[0], b = active.dabs[active.dabs.length - 1];
+        for (let i = 1; i < active.dabs.length; i++) {
+          if (active.dabs[i].s >= head) { a = active.dabs[i-1]; b = active.dabs[i]; break; }
+        }
+        const span = (b.s - a.s) || 1;
+        const f = clamp((head - a.s) / span, 0, 1);
+        pen.setAttribute('cx', (a.cx + (b.cx - a.cx) * f).toFixed(2));
+        pen.setAttribute('cy', (a.cy + (b.cy - a.cy) * f).toFixed(2));
       }
     } else {
       pen.style.opacity = '0';

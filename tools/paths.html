@@ -1,7 +1,6 @@
 <!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
 <style>
 @font-face{font-family:Tajawal;src:url('/src/fonts/Tajawal-Bold.woff2') format('woff2');font-weight:700}
-@font-face{font-family:Tajawal;src:url('/src/fonts/Tajawal-Medium.woff2') format('woff2');font-weight:500}
 @font-face{font-family:Lalezar;src:url('/src/fonts/Lalezar-Regular.woff2') format('woff2')}
 @font-face{font-family:SN;src:url('/src/fonts/ScheherazadeNew-Bold.woff2') format('woff2');font-weight:700}
 body{margin:0;background:#fff;font-family:Tajawal,sans-serif;color:#1E1B2E;padding:10px 12px}
@@ -9,9 +8,8 @@ body{margin:0;background:#fff;font-family:Tajawal,sans-serif;color:#1E1B2E;paddi
 .cell{width:236px;text-align:center}
 .cell svg{display:block;width:236px;height:236px;background:#FCFAF3;border:1px solid #EEE3C8;border-radius:10px}
 .nm{font-size:21px;font-weight:700;color:#0B3A6C;margin-top:2px}
-.gl{fill:#1E1B2E;opacity:.38}
-.st{fill:none;stroke:#0F7A4A;stroke-opacity:.9;stroke-width:5.4;stroke-linecap:round;stroke-linejoin:round}
-.dot{fill:#0F7A4A;fill-opacity:.85}
+.gl{fill:#1E1B2E;opacity:.34}
+.db{fill:#0F7A4A;fill-opacity:.55}
 </style></head><body>
 <div class="wrap" id="wrap"></div>
 <script src="/src/letters.js"></script>
@@ -19,11 +17,10 @@ body{margin:0;background:#fff;font-family:Tajawal,sans-serif;color:#1E1B2E;paddi
 const w=document.getElementById('wrap');
 for(const L of LETTERS){
   const d=document.createElement('div'); d.className='cell';
-  const paths=L.strokes.filter(s=>s.d).map(s=>`<path class="st" d="${s.d}"/>`).join('');
-  const dots=L.strokes.filter(s=>s.dot).map(s=>`<circle class="dot" cx="${s.dot[0]}" cy="${s.dot[1]}" r="${s.dot[2]}"/>`).join('');
+  const circles=L.iso.dabs.flat().map(([x,y,r])=>`<circle class="db" cx="${x}" cy="${y}" r="${r}"/>`).join('');
   d.innerHTML=`<svg viewBox="0 0 100 100">
     <text class="gl" x="${L.gx}" y="${L.gy}" text-anchor="middle" font-family="SN" font-weight="700" font-size="${100*L.gs}">${L.ch}</text>
-    ${paths}${dots}
+    ${circles}
   </svg><div class="nm">${L.name}</div>`;
   w.appendChild(d);
 }
