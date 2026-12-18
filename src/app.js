@@ -21,6 +21,9 @@ const clipText = $('#clipText');
 const drawGroup = $('#drawGroup');
 const glyphLayer = $('#glyphLayer');
 const pen = $('#pen');
+const marksGroup = $('#marksGroup');
+const penTrail = $('#penTrail');
+const strokeInfo = $('#strokeInfo');
 const controls = $('#controls');
 const scoreCard = $('#scoreCard');
 const scoreNum = $('#scoreNum');
@@ -32,7 +35,7 @@ const backBtn = $('#backBtn');
 const state = {
   idx: 0,
   mode: 'watch',
-  speed: 1,
+  speed: clamp(+(localStorage.getItem('khattiin.speed') || 1), 0.2, 3),
   color: localStorage.getItem('khattiin.color') || '#0F7A4A',
   size: +(localStorage.getItem('khattiin.size') || 9),
   modelOn: true,
@@ -157,23 +160,50 @@ function glyphSpec(L) {
 }
 
 /* ============ مشغّل الرسم (شاهد) ============ */
+const GAP = 260;   // وقفة قصيرة بين ضربة وضربة
+
+function spText(v) {
+  const t = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  return arNum(t.replace('.', '٫')) + '×';
+}
+
 class Player {
   constructor() {
     this.segs = []; this.total = 0; this.vt = 0;
     this.playing = false; this.raf = 0; this.last = 0;
   }
   stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+  badge(pt, num) {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('class', 'smark');
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', pt[0]); c.setAttribute('cy', pt[1]); c.setAttribute('r', 4.6);
+    const tx = document.createElementNS(SVG_NS, 'text');
+    tx.setAttribute('x', pt[0]); tx.setAttribute('y', pt[1]);
+    tx.setAttribute('text-anchor', 'middle');
+    tx.setAttribute('dominant-baseline', 'central');
+    tx.textContent = arNum(num);
+    g.appendChild(c); g.appendChild(tx);
+    marksGroup.appendChild(g);
+    return g;
+  }
   build(letter) {
     this.stop();
     drawGroup.innerHTML = '';
+    marksGroup.innerHTML = '';
+    penTrail.setAttribute('points', '');
+    penTrail.style.opacity = '0';
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
     this.segs = []; this.total = 0; this.vt = 0;
-    const dabs = (state.form === 'con' ? letter.con.dabs : letter.iso.dabs) || [];
-    let t = 0;
-    for (const stroke of dabs) {
+    const src = state.form === 'con' ? letter.con : letter.iso;
+    const dabs = src.dabs || [];
+    const starts = src.starts || [];
+    let t = 450;   // مهلة قصيرة: يظهر القلم عند نقطة البداية قبل أن يتحرك
+    for (let si = 0; si < dabs.length; si++) {
+      const stroke = dabs[si];
       const isDot = stroke.length === 1;
-      const seg = { type: 'stroke', pts: stroke, dabs: [], len: 0, start: t, dur: 0 };
+      const seg = { idx: si, pts: stroke, dabs: [], len: 0, start: t, dur: 0, isDot, badge: null };
       let acc = 0;
       for (let i = 0; i < stroke.length; i++) {
         const [x, y, r] = stroke[i];
@@ -182,17 +212,18 @@ class Player {
         c.setAttribute('class', 'drawdot');
         drawGroup.appendChild(c);
         if (i > 0) {
-          const [px, py] = stroke[i-1];
+          const [px, py] = stroke[i - 1];
           acc += Math.hypot(x - px, y - py);
         }
         seg.dabs.push({ el: c, cx: x, cy: y, r, s: acc });
       }
       seg.len = acc;
-      seg.dur = isDot ? 240 : clamp(acc * 9, 320, 1600);
+      seg.dur = isDot ? 320 : clamp(acc * 8.5, 460, 2000);
+      seg.badge = this.badge(starts[si] || [stroke[0][0], stroke[0][1]], si + 1);
       this.segs.push(seg);
-      t += seg.dur;
+      t += seg.dur + GAP;
     }
-    this.total = t + 140;
+    this.total = Math.max(1, t - GAP + 280);
     this.apply(0);
   }
   apply(vt) {
@@ -209,28 +240,53 @@ class Player {
         d.el.setAttribute('r', (d.r * grow).toFixed(2));
       }
     }
-    // القلم
-    const active = this.segs.find(s => vt >= s.start && vt <= s.start + s.dur);
+    let active = this.segs.find(s => vt >= s.start && vt <= s.start + s.dur);
+    if (!active && this.segs.length && vt < this.segs[0].start) active = this.segs[0];
+    for (const s of this.segs) {
+      const done = vt > s.start + s.dur;
+      s.badge.setAttribute('class', 'smark' + (active === s ? ' is-on' : (done ? ' is-done' : ' is-next')));
+    }
     if (active) {
       pen.style.opacity = '1';
       const p = clamp((vt - active.start) / active.dur, 0, 1);
+      let head = 1;
       if (active.dabs.length === 1) {
         pen.setAttribute('cx', active.dabs[0].cx);
         pen.setAttribute('cy', active.dabs[0].cy);
       } else {
-        const head = p * active.len;
+        head = p * active.len;
         let a = active.dabs[0], b = active.dabs[active.dabs.length - 1];
         for (let i = 1; i < active.dabs.length; i++) {
-          if (active.dabs[i].s >= head) { a = active.dabs[i-1]; b = active.dabs[i]; break; }
+          if (active.dabs[i].s >= head) { a = active.dabs[i - 1]; b = active.dabs[i]; break; }
         }
         const span = (b.s - a.s) || 1;
         const f = clamp((head - a.s) / span, 0, 1);
         pen.setAttribute('cx', (a.cx + (b.cx - a.cx) * f).toFixed(2));
         pen.setAttribute('cy', (a.cy + (b.cy - a.cy) * f).toFixed(2));
       }
+      const pts = [];
+      for (const d of active.dabs) {
+        if (d.s <= head + 0.01) pts.push(d.cx + ',' + d.cy);
+        else break;
+      }
+      pts.push(pen.getAttribute('cx') + ',' + pen.getAttribute('cy'));
+      penTrail.setAttribute('points', pts.join(' '));
+      penTrail.style.opacity = active.dabs.length > 1 ? '0.9' : '0';
+      this.label(vt < this.segs[0].start ? 1 : active.idx + 1);
     } else {
       pen.style.opacity = '0';
+      penTrail.style.opacity = '0';
+      if (vt > 0) this.label(null);
     }
+  }
+  label(n) {
+    if (!strokeInfo) return;
+    const total = this.segs.length;
+    if (!total) { strokeInfo.hidden = true; return; }
+    strokeInfo.hidden = false;
+    strokeInfo.innerHTML = n
+      ? `<b>الضربة ${arNum(n)}</b> من ${arNum(total)}`
+      : `تمّت الضربات كلها — ${arNum(total)} ${total > 1 ? 'ضربات' : 'ضربة'}`;
   }
   tick(now) {
     if (!this.playing) return;
@@ -264,8 +320,11 @@ class Player {
     this.vt = this.total;
     this.apply(this.total);
     pen.style.opacity = '0';
+    penTrail.style.opacity = '0';
     glyphInk.classList.add('show');
     drawGroup.classList.add('hide');
+    for (const s of this.segs) s.badge.setAttribute('class', 'smark is-done');
+    if (strokeInfo) { strokeInfo.hidden = false; strokeInfo.innerHTML = 'الحرف كاملًا — اضغط «إعادة العرض» للتكرار'; }
     setPauseLabel(false);
   }
 }
@@ -366,24 +425,27 @@ function setPauseLabel(playing) {
 
 function renderControls() {
   scoreCard.hidden = true;
-  if (state.mode === 'watch' && state.form === 'con') {
-    controls.innerHTML = `<span class="hint">هذا شكل الحرف متصلًا بغيره. اختر «تتبّع» لترسمه فوق النموذج.</span>`;
-  } else if (state.mode === 'watch') {
+  if (state.mode === 'watch') {
     controls.innerHTML = `
       <button class="ctrl" id="replayBtn" type="button">${ICON.replay}<span>إعادة العرض</span></button>
       <button class="ctrl" id="pauseBtn" type="button">${ICON.pause}<span>إيقاف مؤقت</span></button>
-      <div class="seg" role="group" aria-label="سرعة العرض">
-        <span class="lbl">السرعة</span>
-        ${[0.5, 1, 1.5, 2].map(s => `<button type="button" data-sp="${s}" class="${state.speed === s ? 'is-on' : ''}">${arNum(String(s).replace('.', '٫'))}×</button>`).join('')}
+      <div class="speedbar">
+        <span class="sb-title">شريط السرعة</span>
+        <div class="sb-row">
+          <span class="sb-end">٠٫٢× بطيء</span>
+          <input id="speedRange" type="range" min="0.2" max="3" step="0.1" value="${state.speed}" aria-label="شريط السرعة">
+          <span class="sb-end">٣× سريع</span>
+        </div>
+        <span class="sb-val" id="speedVal">${spText(state.speed)}</span>
       </div>`;
     $('#replayBtn').onclick = () => { player.build(currentLetter()); player.play(); };
     $('#pauseBtn').onclick = () => { player.playing ? player.pause() : player.play(); };
-    $$('.seg button', controls).forEach(b => {
-      b.onclick = () => {
-        state.speed = parseFloat(b.dataset.sp);
-        $$('.seg button', controls).forEach(x => x.classList.toggle('is-on', x === b));
-      };
-    });
+    const rng = $('#speedRange', controls);
+    rng.oninput = () => {
+      state.speed = clamp(parseFloat(rng.value) || 1, 0.2, 3);
+      localStorage.setItem('khattiin.speed', state.speed);
+      $('#speedVal').textContent = spText(state.speed);
+    };
   } else if (state.mode === 'trace') {
     controls.innerHTML = `
       <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>تراجع</span></button>
@@ -442,19 +504,13 @@ function setMode(mode) {
   ink.clear();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
-    if (state.form === 'con') {
-      player.stop();
-      drawGroup.innerHTML = '';
-      drawGroup.classList.add('hide');
-      pen.style.opacity = '0';
-      glyphInk.classList.add('show');
-    } else {
-      player.build(currentLetter());
-      player.play();
-    }
+    player.build(currentLetter());
+    player.play();
   } else {
     player.stop();
     pen.style.opacity = '0';
+    penTrail.style.opacity = '0';
+    if (strokeInfo) strokeInfo.hidden = true;
     glyphInk.classList.remove('show');
     drawGroup.classList.add('hide');
   }

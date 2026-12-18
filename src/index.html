@@ -84,11 +84,14 @@
             <g clip-path="url(#inkClip)"><g id="drawGroup"></g></g>
             <text class="glyph ghost" id="glyphGhost" x="0" y="0" text-anchor="middle"></text>
             <text class="glyph ink" id="glyphInk" x="0" y="0" text-anchor="middle"></text>
-            <circle class="pen" id="pen" cx="-20" cy="-20" r="7"/>
+            <polyline class="pen-trail" id="penTrail" points=""/>
+            <g id="marksGroup"></g>
+            <circle class="pen" id="pen" cx="-20" cy="-20" r="4.6"/>
             </g>
           </svg>
           <canvas id="canvas"></canvas>
         </div>
+        <div class="strokeinfo" id="strokeInfo" hidden></div>
       </div>
     </div>
 
