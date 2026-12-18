@@ -46,6 +46,38 @@ DOTS = {'ba': 1, 'ta': 2, 'tha': 3, 'jeem': 1, 'khah': 1, 'dhal': 1, 'zay': 1,
         'sheen': 3, 'dad': 1, 'zah': 1, 'ghayn': 1, 'fa': 1, 'qaf': 2, 'noon': 1, 'ya': 2}
 
 
+
+def split_fused_dot(mask, lid):
+    """في خط الرقعة الرقمي تُرسم نقطة النون والقاف ملتصقة بالجسم.
+    نفصلها: نجد عنق الساق الأيمن، ونقطع ما فوقه كعلامة مستقلة."""
+    if lid not in ('noon', 'qaf'):
+        return mask, None
+    ys, xs = np.nonzero(mask)
+    if not len(ys):
+        return mask, None
+    cols = [c for c in range(max(0, int(xs.max()) - 18), int(xs.max()) + 1) if mask[:, c].any()]
+    if not cols:
+        return mask, None
+    widths = {}
+    for r in range(int(ys.min()), int(ys.max()) + 1):
+        w = sum(1 for c in cols if mask[r, c])
+        if w:
+            widths[r] = w
+    if not widths:
+        return mask, None
+    rows = sorted(widths)
+    top = rows[:max(3, len(rows) // 3)]
+    neck = min(top, key=lambda r: widths[r])
+    if widths[neck] > 0.6 * max(widths.values()):
+        return mask, None
+    dot_rows = [r for r in rows if r < neck]
+    if not dot_rows:
+        return mask, None
+    body = mask.copy()
+    for r in dot_rows:
+        body[r, :] = 0
+    return body, dot_rows
+
 def synth_marks(dabs, mask, lid):
     """علامات الرقعة تُرسم كما تُكتب: النقطة دائرة صغيرة، والنقطتان شرطة أفقية رفيعة،
     والثلاث ^ حاد — لا تُترك لأشكال الخط (معيّنات)."""
@@ -81,8 +113,8 @@ def synth_marks(dabs, mask, lid):
     dx_, dy_ = cx - ln / 2, y0 + hh * 0.55
     out = []
     for (px, py), (qx, qy) in (((ax, ay), (bx, by)), ((bx, by), (dx_, dy_))):
-        for i in range(4):
-            t = i / 4
+        for i in range(9):
+            t = i / 9
             out.append([round(px + (qx - px) * t, 1), round(py + (qy - py) * t, 1), 2.6])
     out.append([round(dx_, 1), round(dy_, 1), 2.6])
     return [body, out]
@@ -103,6 +135,9 @@ def main():
                 if len(go.components(_m)) >= 2:
                     fs, mask = fs * _sc, _m
                     break
+        mask_body, dot_rows = split_fused_dot(mask, L['id'])
+        if dot_rows:
+            mask = mask_body
         mode = go.START_MODE.get(L['id'], 'topright')
         warn = []
         dabs = synth_marks(go.build_strokes(mask, mode, warn, L['id'] in ('kaf',)), mask, L['id'])

@@ -862,7 +862,7 @@ function demoFill(L) {
 }
 
 function selfTest() {
-  const res = { perfect: [], shift: [], nodots: [] };
+  const res = { perfect: [], shift: [], nodots: [], nodotted: 0 };
   const saveS = state.script, saveF = state.form, saveM = state.mode;
   state.mode = 'write';
   const bw = (canvas.getBoundingClientRect().width) || 390;
@@ -888,7 +888,8 @@ function selfTest() {
         buildModel(L);
         res.perfect.push(fill(L, k, 0, 0, false));
         res.shift.push(fill(L, k, 22, 14, false));
-        res.nodots.push(fill(L, k, 0, 0, true));
+        const hasMarks = (scriptSrc(L).dabs || []).length > 1;
+        if (hasMarks) { res.nodotted++; res.nodots.push(fill(L, k, 0, 0, true)); }
       }
     }
   }
@@ -898,7 +899,7 @@ function selfTest() {
     return 'n=' + a.length + ' full=' + n100 + ' min=' + Math.min.apply(null, a) + ' avg=' + (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
   };
   const pre = document.createElement('pre');
-  pre.textContent = 'PERFECT ' + stat(res.perfect) + '\nSHIFT ' + stat(res.shift) + '\nNODOTS ' + stat(res.nodots);
+  pre.textContent = 'PERFECT ' + stat(res.perfect) + '\nSHIFT ' + stat(res.shift) + '\nMISSINGDOT letters=' + res.nodotted + ' ' + stat(res.nodots);
   pre.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;color:#000;font:20px monospace;white-space:pre;padding:14px;overflow:auto';
   document.body.appendChild(pre);
 }
