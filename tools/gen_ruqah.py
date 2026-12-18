@@ -67,22 +67,20 @@ def synth_marks(dabs, mask, lid):
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
     if n == 1:
-        r = min(max(min(w, h) / 2 + 0.6, 2.2), 3.2)
+        r = min(max(min(w, h) / 2 + 0.6, 2.4), 3.4)
         return [body, [[round(cx, 1), round(cy, 1), round(r, 1)]]]
-    if n == 2:      # شرطة أفقية رفيعة (تُكتب من اليمين إلى اليسار)
-        ln = max(11.0, min(w * 1.25, 17.0))
-        k = 6
-        return [body, [[round(cx + ln / 2 - ln * i / (k - 1), 1), round(cy, 1), 1.7] for i in range(k)]]
-    # ^ حاد: من الطرف الأيمن إلى القمة ثم الطرف الأيسر
-    ln = max(13.0, min(w * 1.3, 20.0))
-    hh = max(5.0, min(h * 1.35, 8.0))
-    seq = [(cx + ln / 2, y0 + hh * 0.45), (cx, y0), (cx - ln / 2, y0 + hh * 0.45)]
+    if n == 2:      # شرطة أفقية رفيعة مصمتة (تُكتب من اليمين إلى اليسار)
+        ln = max(16.0, min(w * 1.5, 22.0))
+        k = 11
+        return [body, [[round(cx + ln / 2 - ln * i / (k - 1), 1), round(cy, 1), 2.5] for i in range(k)]]
+    # ^ حاد: ثلاث نقط منفصلة — يمين أسفل، قمة، يسار أسفل
+    ln = max(19.0, min(w * 1.7, 26.0))
+    hh = max(9.0, min(h * 1.7, 13.0))
+    pts = [(cx + ln / 2, y0 + hh * 0.55), (cx, y0), (cx - ln / 2, y0 + hh * 0.55)]
     out = []
-    for i in range(len(seq) - 1):
-        ax, ay = seq[i]; bx, by = seq[i + 1]
-        for t in (0, 0.34, 0.67):
-            out.append([round(ax + (bx - ax) * t, 1), round(ay + (by - ay) * t, 1), 1.7])
-    out.append([round(seq[-1][0], 1), round(seq[-1][1], 1), 1.7])
+    for (px, py) in pts:
+        out.append([round(px, 1), round(py, 1), 2.9])
+        out.append([round(px + 0.9, 1), round(py + 0.5, 1), 2.6])
     return [body, out]
 
 

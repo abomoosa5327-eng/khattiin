@@ -141,6 +141,7 @@ body{
 .foot{text-align:center;color:var(--ink-soft);font-size:12px;padding:22px 16px 30px;opacity:.85}
 
 /* ---------- صفحة الحرف ---------- */
+#view-letter .letter-head{justify-content:center;gap:12px}
 .letter-head{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   max-width:640px;margin:8px auto 8px;padding:0 16px;
@@ -453,12 +454,18 @@ html,body{overflow-x:hidden}
 /* ===== عمود جانبي للأدوات والتنقل ===== */
 #view-letter .sidebar{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}
 @media (min-width:1024px){
-  #view-letter .work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:center}
-  #view-letter .stage-wrap{grid-column:1;min-width:0;align-items:center}
-  #view-letter .sidebar{grid-column:2;min-width:0;max-width:340px;justify-content:center;gap:12px}
+  #view-letter{max-width:1280px;margin:0 auto;width:100%}
+  #view-letter .letter-head{max-width:1180px;margin:2px auto 6px;width:100%}
+  #view-letter .work{display:grid;grid-template-columns:auto 330px;justify-content:center;gap:26px;align-items:center;width:100%;max-width:1180px;margin:0 auto}
+  #view-letter .stage-wrap{grid-column:1;min-width:0;justify-content:center;align-items:center}
+  #view-letter .work{align-items:start}
+  #view-letter .sidebar{grid-column:2;width:330px;min-width:0;justify-content:flex-start;gap:12px;padding-top:8px}
+  #view-letter .sidebar .controls,#view-letter .sidebar .letternav{width:100%}
+  #view-letter .sidebar .ctrl{width:100%;justify-content:center}
+  #view-letter .sidebar .navbtn{flex:1;justify-content:center}
   #view-letter .palette{flex-wrap:wrap;justify-content:center}
-  #view-letter .stage{width:100%;height:auto;max-height:100%}
-  #view-letter .board{width:100%;height:auto;max-width:min(100%, calc(100dvh - 290px));max-height:calc(100dvh - 290px)}
+  #view-letter .stage{width:auto;height:auto;max-height:100%}
+  #view-letter .board{width:calc(100dvh - 300px);height:auto;max-width:min(100%, calc(100dvh - 300px))}
   #view-letter .controls{display:flex;flex-direction:column;gap:10px;align-items:stretch}
   #view-letter .controls .palette{justify-content:center}
   #view-letter .controls .pens{justify-content:center}

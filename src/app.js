@@ -257,13 +257,14 @@ class Player {
     this.playing = false; this.raf = 0; this.last = 0;
   }
   stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); }
-  badge(pt, num) {
+  badge(pt, num, off) {
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute('class', 'smark');
     const c = document.createElementNS(SVG_NS, 'circle');
-    c.setAttribute('cx', pt[0]); c.setAttribute('cy', pt[1]); c.setAttribute('r', 3.8);
+    const cy = pt[1] - (off || 0);
+    c.setAttribute('cx', pt[0]); c.setAttribute('cy', cy); c.setAttribute('r', 3.8);
     const tx = document.createElementNS(SVG_NS, 'text');
-    tx.setAttribute('x', pt[0]); tx.setAttribute('y', pt[1]);
+    tx.setAttribute('x', pt[0]); tx.setAttribute('y', cy);
     tx.setAttribute('text-anchor', 'middle');
     tx.setAttribute('dominant-baseline', 'central');
     tx.textContent = arNum(num);
@@ -304,7 +305,8 @@ class Player {
       }
       seg.len = acc;
       seg.dur = isDot ? 320 : clamp(acc * 8.5, 460, 2000);
-      seg.badge = this.badge(starts[si] || [stroke[0][0], stroke[0][1]], si + 1);
+      const dotOff = stroke.length === 1 ? (stroke[0][2] + 4.2) : 0;
+      seg.badge = this.badge(starts[si] || [stroke[0][0], stroke[0][1]], si + 1, dotOff);
       this.segs.push(seg);
       t += seg.dur + GAP;
     }
