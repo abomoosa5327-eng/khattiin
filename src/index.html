@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#24591C">
-<title>خطِّين — تعلّم كتابة الحروف العربية</title>
-<meta name="description" content="خطِّين: تعلّم كتابة الحروف العربية بخط النسخ — شاهد الحرف يُكتب بترتيب ضرباته، تتبّع بيدك، ثم اكتب بنفسك.">
+<title>خطِّين — تعلّم كتابة الحروف العربية بالنسخ والرُّقعة</title>
+<meta name="description" content="خطِّين: تعلّم كتابة الحروف العربية بخطَّي النسخ والرُّقعة — شاهد الحرف يُكتب بترتيب ضرباته، تتبّع بيدك، ثم اكتب بنفسك.">
 <link rel="icon" href="icon-512.png" type="image/png" sizes="256x256">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
@@ -39,7 +39,7 @@
   <section id="view-home" class="view">
     <div class="hero">
       <h1 class="hero-title">تعلّم كتابة الحروف العربية</h1>
-      <p class="hero-sub">شاهد الحرف يُكتب بترتيب ضرباته، ثم تتبّع شكله بإصبعك، ثم اكتبه بنفسك على السبورة.</p>
+      <p class="hero-sub">شاهد الحرف يُكتب بترتيب ضرباته، ثم تتبّع شكله بإصبعك، ثم اكتبه بنفسك على السبورة — بخطَّي النسخ والرُّقعة.</p>
       <ol class="steps">
         <li><span class="step-n">١</span><span>شاهد</span></li>
         <li><span class="step-n">٢</span><span>تتبّع</span></li>
@@ -67,7 +67,7 @@
     </div>
 
     <footer class="foot">
-      <p>خطُّ النسخ — منفصل ومتصل</p>
+      <p>خطُّ النسخ والرُّقعة — منفصل ومتصل</p>
     </footer>
   </section>
 
@@ -76,9 +76,14 @@
     <div class="letter-head">
       <div class="letter-title-wrap">
         <h1 class="letter-title" id="letterTitle">الباء</h1>
-        <p class="letter-sub">حرف <span id="letterForm">منفصل</span> — خط النسخ</p>
+        <p class="letter-sub">حرف <span id="letterForm">منفصل</span> — خط <span id="letterScript">النسخ</span></p>
       </div>
       <div class="letter-chip" id="letterChip" aria-hidden="true">ب</div>
+    </div>
+
+    <div class="scriptswitch" id="scriptSwitch" role="group" aria-label="نوع الخط">
+      <button class="sbtn is-on" type="button" data-script="naskh">النسخ</button>
+      <button class="sbtn" type="button" data-script="ruq">الرُّقعة</button>
     </div>
 
     <div class="formswitch" id="formSwitch" role="group" aria-label="شكل الحرف">

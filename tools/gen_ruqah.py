@@ -42,6 +42,23 @@ def fit(ch, box_w=92.0, box_h=86.0):
     return fs, x, y
 
 
+def merge_marks(dabs):
+    """في الرقعة تُرسم النقطتان شرطةً والثلاث ^ في حركة واحدة: نجمع علامات الحرف في ضربة واحدة."""
+    if len(dabs) <= 2:
+        return dabs
+    body, marks = dabs[0], dabs[1:]
+    pts = []
+    for st in marks:
+        pts.extend(st)
+    pts.sort(key=lambda p: (-p[0], p[1]))
+    chain = []
+    for p in pts:
+        if chain and math.hypot(p[0] - chain[-1][0], p[1] - chain[-1][1]) < 1.2:
+            continue
+        chain.append(p)
+    return [body, chain]
+
+
 def main():
     raw = open(LETTERS_JS, encoding='utf-8').read()
     m = re.search(r'const LETTERS\s*=\s*(\[.*\]);', raw, re.S)
@@ -53,7 +70,7 @@ def main():
         mask = render(ch, fs, x, y)
         mode = go.START_MODE.get(L['id'], 'topright')
         warn = []
-        dabs = go.build_strokes(mask, mode, warn, L['id'] in ('kaf',))
+        dabs = merge_marks(go.build_strokes(mask, mode, warn, L['id'] in ('kaf',)))
         L['ruq'] = {
             'gs': round(fs / 100, 4), 'gx': round(x, 2), 'gy': round(y, 2),
             'dabs': dabs, 'starts': [[s[0][0], s[0][1]] for s in dabs],
@@ -62,7 +79,7 @@ def main():
         ct = ch + '\u0640' if L['connect'] else '\u0640' + ch
         cfs, cx, cy = fit(ct, 96.0, 80.0)
         cmask = render(ct, cfs, cx, cy)
-        cdabs = go.build_strokes(cmask, mode, warn, L['id'] in ('kaf',))
+        cdabs = merge_marks(go.build_strokes(cmask, mode, warn, L['id'] in ('kaf',)))
         L['ruq']['con'] = {'fs': round(cfs, 2), 'x': round(cx, 2), 'y': round(cy, 2),
                            'dabs': cdabs, 'starts': [[s[0][0], s[0][1]] for s in cdabs]}
         out.append((L['id'], len(dabs), len(cdabs), '; '.join(warn)))

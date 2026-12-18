@@ -5,6 +5,8 @@
 @font-face{font-family:'Tajawal';src:url('fonts/Tajawal-ExtraBold.woff2') format('woff2');font-weight:800;font-display:swap}
 @font-face{font-family:'Scheherazade New';src:url('fonts/ScheherazadeNew-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:'Scheherazade New';src:url('fonts/ScheherazadeNew-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Aref Ruqaa';src:url('fonts/ArefRuqaa-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:'Aref Ruqaa';src:url('fonts/ArefRuqaa-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
 
 :root{
   --paper:#FBF6E7;
@@ -27,7 +29,8 @@
 
 *{box-sizing:border-box}
 [hidden]{display:none !important}
-html,body{margin:0;padding:0}
+body.ruq{--f-q:'Aref Ruqaa','Scheherazade New',serif}
+body{margin:0;padding:0}
 html{-webkit-text-size-adjust:100%}
 body{
   background:
@@ -148,6 +151,15 @@ body{
   padding-bottom:9px;
 }
 
+.scriptswitch{
+  display:flex;gap:4px;justify-content:center;background:var(--green-deep);
+  border-radius:999px;padding:3px;width:max-content;margin:0 auto 8px;box-shadow:var(--shadow-soft);
+}
+.sbtn{
+  border:0;background:transparent;border-radius:999px;padding:6px 18px;
+  font-family:var(--f-ui);font-weight:700;font-size:13px;color:#EBDDB8;cursor:pointer;
+}
+.sbtn.is-on{background:var(--gold);color:var(--green-deep)}
 .formswitch{
   display:flex;gap:4px;justify-content:center;background:var(--card);
   border:1px solid var(--paper-edge);border-radius:999px;padding:3px;

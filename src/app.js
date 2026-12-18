@@ -41,6 +41,7 @@ const state = {
   pen: localStorage.getItem('khattiin.pen') || 'qalam',
   modelOn: true,
   form: 'iso',
+  script: localStorage.getItem('khattiin.script') || 'naskh',
 };
 
 const COLORS = [
@@ -204,9 +205,24 @@ const ink = new Ink(canvas);
 /* ============ شكل الحرف (منفصل/متصل) ============ */
 function connectedText(L) { return L.connect ? `${L.ch}ـ` : `ـ${L.ch}`; }
 
+function scriptFont() {
+  return state.script === 'ruq' ? "'Aref Ruqaa', serif" : "'Scheherazade New', serif";
+}
+
+/* بيانات الشكل الحالي: النسخ (iso/con) أو الرقعة (ruq) */
+function scriptSrc(L) {
+  if (state.script === 'ruq' && L.ruq) {
+    const R = L.ruq;
+    if (state.form === 'iso') return { text: L.ch, fs: 100 * R.gs, x: R.gx, y: R.gy, dabs: R.dabs || [], starts: R.starts || [] };
+    return { text: connectedText(L), fs: R.con.fs, x: R.con.x, y: R.con.y, dabs: R.con.dabs || [], starts: R.con.starts || [] };
+  }
+  if (state.form === 'iso') return { text: L.ch, fs: 100 * L.gs, x: L.gx, y: L.gy, dabs: L.iso.dabs || [], starts: L.iso.starts || [] };
+  return { text: connectedText(L), fs: L.con.fs, x: L.con.x, y: L.con.y, dabs: L.con.dabs || [], starts: L.con.starts || [] };
+}
+
 function glyphSpec(L) {
-  if (state.form === 'iso') return { text: L.ch, fontSize: 100 * L.gs, x: L.gx, y: L.gy };
-  return { text: connectedText(L), fontSize: L.con.fs, x: L.con.x, y: L.con.y };
+  const s = scriptSrc(L);
+  return { text: s.text, fontSize: s.fs, x: s.x, y: s.y };
 }
 
 /* ============ مشغّل الرسم (شاهد) ============ */
@@ -246,7 +262,7 @@ class Player {
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
     this.segs = []; this.total = 0; this.vt = 0;
-    const src = state.form === 'con' ? letter.con : letter.iso;
+    const src = scriptSrc(letter);
     const dabs = src.dabs || [];
     const starts = src.starts || [];
     let t = 450;   // مهلة قصيرة: يظهر القلم عند نقطة البداية قبل أن يتحرك
@@ -399,7 +415,7 @@ function buildModel(letter) {
   ctx.translate(50 * sc, 50 * sc);
   ctx.scale(k, k);
   ctx.translate(-50 * sc, -50 * sc);
-  ctx.font = `700 ${spec.fontSize * sc}px 'Scheherazade New', serif`;
+  ctx.font = `700 ${spec.fontSize * sc}px ${scriptFont()}`;
   ctx.fillText(spec.text, spec.x * sc, spec.y * sc);
   ctx.restore();
   const data = ctx.getImageData(0, 0, N, N).data;
@@ -647,12 +663,17 @@ function openLetter(i) {
   const qp = new URLSearchParams(location.search);
   const ff = qp.get('f');
   if (ff === 'con' || ff === 'iso') state.form = ff;
+  const ss = qp.get('s');
+  if (ss === 'ruq' || ss === 'naskh') state.script = ss;
+  document.body.classList.toggle('ruq', state.script === 'ruq');
   viewHome.hidden = true;
   viewLetter.hidden = false;
   backBtn.hidden = false;
   $('#letterTitle').textContent = L.name;
   $('#letterChip').textContent = L.ch;
   $('#letterForm').textContent = L.connect ? 'منفصل ومتصل' : 'منفصل';
+  const scEl = $('#letterScript');
+  if (scEl) scEl.textContent = state.script === 'ruq' ? 'الرُّقعة' : 'النسخ';
   const spec = glyphSpec(L);
   const bg = document.getElementById('boardGroup');
   if (bg) bg.setAttribute('transform', state.form === 'con'
@@ -668,8 +689,11 @@ function openLetter(i) {
   $$('.fbtn').forEach(b => {
     b.classList.toggle('is-on', b.dataset.form === state.form);
   });
+  $$('.sbtn').forEach(b => {
+    b.classList.toggle('is-on', b.dataset.script === state.script);
+  });
   const guide = glyphLayer.querySelector('.guide');
-  const gy = state.form === 'con' ? spec.y : L.gy;
+  const gy = spec.y;
   if (guide) { guide.setAttribute('y1', gy); guide.setAttribute('y2', gy); }
   const prev = LETTERS[(state.idx - 1 + LETTERS.length) % LETTERS.length];
   const next = LETTERS[(state.idx + 1) % LETTERS.length];
@@ -691,7 +715,7 @@ function openLetter(i) {
 }
 
 function demoFill(L) {
-  const src = state.form === 'con' ? L.con : L.iso;
+  const src = scriptSrc(L);
   const k = state.form === 'con' ? 0.86 : 0.58;
   setMode('write');
   ink.clear();
@@ -748,6 +772,12 @@ $$('.fbtn').forEach(b => b.onclick = () => {
   state.form = b.dataset.form;
   openLetter(state.idx);
 });
+$$('.sbtn').forEach(b => b.onclick = () => {
+  if (state.script === b.dataset.script) return;
+  state.script = b.dataset.script;
+  localStorage.setItem('khattiin.script', state.script);
+  openLetter(state.idx);
+});
 $('#prevLetter').onclick = () => { location.hash = 'letter/' + LETTERS[(state.idx - 1 + LETTERS.length) % LETTERS.length].id; };
 $('#nextLetter').onclick = () => { location.hash = 'letter/' + LETTERS[(state.idx + 1) % LETTERS.length].id; };
 backBtn.onclick = () => { location.hash = ''; };
@@ -770,6 +800,7 @@ buildGrid();
 if (document.fonts && document.fonts.load) {
   Promise.all([
     document.fonts.load(`700 ${GLYPH_SIZE}px 'Scheherazade New'`),
+    document.fonts.load(`700 ${GLYPH_SIZE}px 'Aref Ruqaa'`),
     document.fonts.load('700 16px Tajawal'),
     document.fonts.load('400 16px Lalezar'),
   ]).then(() => { route(); if (!viewLetter.hidden) { buildModel(currentLetter()); } }).catch(route);
