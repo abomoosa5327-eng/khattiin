@@ -1,12 +1,12 @@
-@font-face{font-family:'Lalezar';src:url('fonts/Lalezar-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-ExtraBold.woff2') format('woff2');font-weight:800;font-display:swap}
-@font-face{font-family:'Scheherazade New';src:url('fonts/ScheherazadeNew-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face{font-family:'Scheherazade New';src:url('fonts/ScheherazadeNew-Bold.woff2') format('woff2');font-weight:700;font-display:swap}
-@font-face{font-family:'Aref Ruqaa';src:url('fonts/ArefRuqaa-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
-@font-face{font-family:'Aref Ruqaa';src:url('fonts/ArefRuqaa-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+@font-face{font-family:'Lalezar';src:url('fonts/Lalezar-Regular.woff2') format('woff2');font-weight:400;font-display:block}
+@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-Regular.woff2') format('woff2');font-weight:400;font-display:block}
+@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-Medium.woff2') format('woff2');font-weight:500;font-display:block}
+@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-Bold.woff2') format('woff2');font-weight:700;font-display:block}
+@font-face{font-family:'Tajawal';src:url('fonts/Tajawal-ExtraBold.woff2') format('woff2');font-weight:800;font-display:block}
+@font-face{font-family:'Scheherazade New';src:url('fonts/ScheherazadeNew-Regular.woff2') format('woff2');font-weight:400;font-display:block}
+@font-face{font-family:'Scheherazade New';src:url('fonts/ScheherazadeNew-Bold.woff2') format('woff2');font-weight:700;font-display:block}
+@font-face{font-family:'Aref Ruqaa';src:url('fonts/ArefRuqaa-Regular.ttf') format('truetype');font-weight:400;font-display:block}
+@font-face{font-family:'Aref Ruqaa';src:url('fonts/ArefRuqaa-Bold.ttf') format('truetype');font-weight:700;font-display:block}
 
 :root{
   --paper:#FBF6E7;
@@ -704,3 +704,18 @@ html[data-theme="dark"] .fbtn.is-on{color:#173B10}
 html[data-theme="dark"] .tab.is-on{color:#F4FBEF}
 html[data-theme="dark"] .tab.is-on .tab-n{color:#173B10}
 html[data-theme="dark"] .fbtn.is-on{background:var(--gold);color:#173B10}
+
+/* ===== صف أزرار «شاهد»: مقاس وموضع ثابتان في كل الحالات ===== */
+.row3{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+  width:100%;max-width:340px;margin:0 auto;flex:1 1 100%;
+}
+.row3 .ctrl{width:100%;min-width:0;min-height:40px;justify-content:center;padding:8px 6px}
+.row3 .ctrl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#view-letter .controls{min-height:0}
+/* سطر التوضيح: صندوق ثابت العرض والارتفاع، والنص يتوسّط داخله */
+#view-letter .strokeinfo{width:100%;max-width:340px;margin:0 auto;text-align:center}
+
+/* ===== بوابة أول عرض: ما نكشفش الصفحة قبل ما خطوطها ولوجوها تجهز ===== */
+html.booting{background:var(--paper)}
+html.booting body{visibility:hidden}

@@ -890,9 +890,11 @@ function renderControls() {
   scoreCard.hidden = true;
   if (state.mode === 'watch') {
     controls.innerHTML = `
-      <button class="ctrl" id="replayBtn" type="button">${ICON.replay}<span>${t('replay')}</span></button>
-      <button class="ctrl" id="pauseBtn" type="button">${ICON.pause}<span>${t('pause')}</span></button>
-      <button class="ctrl ${state.repeat ? 'is-on' : ''}" id="repeatBtn" type="button">${ICON.replay}<span>${t(state.repeat ? 'repeatOn' : 'repeatOff')}</span></button>
+      <div class="row3">
+        <button class="ctrl" id="replayBtn" type="button">${ICON.replay}<span>${t('replay')}</span></button>
+        <button class="ctrl" id="pauseBtn" type="button">${ICON.pause}<span>${t('pause')}</span></button>
+        <button class="ctrl ${state.repeat ? 'is-on' : ''}" id="repeatBtn" type="button">${ICON.replay}<span>${t(state.repeat ? 'repeatOn' : 'repeatOff')}</span></button>
+      </div>
       <div class="speedbar">
         <span class="sb-title">${t('speedTitle')}</span>
         <div class="sb-row">
@@ -907,8 +909,11 @@ function renderControls() {
     $('#repeatBtn').onclick = () => {
       state.repeat = !state.repeat;
       localStorage.setItem('khattiin.repeat', state.repeat ? '1' : '0');
+      /* تحديث في مكانه بدل إعادة بناء الأدوات: العرض لا يقفز ولا يفقد التمرير */
+      const b = $('#repeatBtn');
+      b.classList.toggle('is-on', state.repeat);
+      b.innerHTML = ICON.replay + `<span>${t(state.repeat ? 'repeatOn' : 'repeatOff')}</span>`;
       if (state.repeat && !player.playing && player.vt >= player.total) { player.vt = 0; player.play(); }
-      renderControls();
     };
     const rng = $('#speedRange', controls);
     rng.oninput = () => {
@@ -1285,18 +1290,41 @@ $$('.langopt').forEach(b => {
 document.addEventListener('click', (e) => { if (!langMenu.hidden && !langWrap.contains(e.target)) closeLangMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLangMenu(); });
 
-/* ============ بدء التشغيل ============ */
+/* ============ بدء التشغيل: بوابة قبل أول عرض ============ */
 applyLang(LANG, false);
-if (document.fonts && document.fonts.load) {
-  Promise.all([
-    document.fonts.load(`700 ${GLYPH_SIZE}px 'Scheherazade New'`),
-    document.fonts.load(`700 ${GLYPH_SIZE}px 'Aref Ruqaa'`),
-    document.fonts.load('700 16px Tajawal'),
-    document.fonts.load('400 16px Lalezar'),
-  ]).then(() => { route(); if (!viewLetter.hidden) { buildModel(currentLetter()); } }).catch(route);
-} else {
-  route();
+
+/* ما نكشفش أول شاشة قبل ما خطوطها وصورها تجهز، وبعدها كشف واحد بلا أي تظبيط */
+function whenReady() {
+  const tasks = [];
+  if (document.fonts && document.fonts.load) {
+    tasks.push(Promise.all([
+      document.fonts.load(`700 ${GLYPH_SIZE}px 'Scheherazade New'`),
+      document.fonts.load(`700 ${GLYPH_SIZE}px 'Aref Ruqaa'`),
+      document.fonts.load('700 16px Tajawal'),
+      document.fonts.load('400 16px Tajawal'),
+      document.fonts.load('400 16px Lalezar'),
+    ]).catch(() => {}));
+  }
+  if (document.fonts && document.fonts.ready) tasks.push(document.fonts.ready.catch(() => {}));
+  const imgs = [].slice.call(document.querySelectorAll('.brand-logo, .fbrand-plate img'));
+  imgs.forEach(im => {
+    if (im.complete && im.naturalWidth) return;
+    tasks.push(new Promise(res => {
+      im.addEventListener('load', res, { once: true });
+      im.addEventListener('error', res, { once: true });
+    }));
+  });
+  const cap = new Promise(res => setTimeout(res, 1200));
+  return Promise.race([Promise.all(tasks), cap]);
 }
+function revealApp() {
+  document.documentElement.classList.remove('booting');
+  document.body.classList.add('is-ready');
+}
+whenReady().then(() => {
+  try { route(); if (!viewLetter.hidden) { buildModel(currentLetter()); } } catch (e) {}
+  requestAnimationFrame(() => requestAnimationFrame(revealApp));
+});
 
 /* اختبار آلي للتقييم: يُشغَّل مباشرة عند ?selftest=1 */
 if (new URLSearchParams(location.search).get('selftest') === '1') {
