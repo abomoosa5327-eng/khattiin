@@ -64,6 +64,70 @@ const PENS = [
   { id: 'marker', key: 'penMarker' },
 ];
 
+/* ============ صوت الطباشير (مُصنَّع، غير موسيقي) ============ */
+let SOUND = (localStorage.getItem('khattiin.sound') !== '0');
+
+class Chalk {
+  constructor() { this.ctx = null; this.on = SOUND; this.playing = false; this.tick = 0; }
+  ensure() {
+    if (this.ctx) return this.ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain();
+    this.master.gain.value = 0;
+    this.master.connect(ctx.destination);
+    const len = Math.floor(ctx.sampleRate * 1.2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      last = (last + 0.02 * w) / 1.02;
+      d[i] = clamp(last * 3.2, -1, 1);
+    }
+    this.src = ctx.createBufferSource();
+    this.src.buffer = buf; this.src.loop = true;
+    this.hp = ctx.createBiquadFilter(); this.hp.type = 'highpass'; this.hp.frequency.value = 900;
+    this.bp = ctx.createBiquadFilter(); this.bp.type = 'bandpass'; this.bp.frequency.value = 2700; this.bp.Q.value = 0.8;
+    this.grain = ctx.createGain(); this.grain.gain.value = 1;
+    this.src.connect(this.hp); this.hp.connect(this.bp); this.bp.connect(this.grain); this.grain.connect(this.master);
+    this.src.start();
+    return ctx;
+  }
+  start() {
+    if (!this.on) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    this.playing = true;
+    this.level(0.35);
+    clearInterval(this.tick);
+    this.tick = setInterval(() => {
+      if (!this.playing || !this.ctx) return;
+      const g = 0.55 + Math.random() * 0.5;
+      this.grain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.02);
+    }, 70);
+  }
+  level(v) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const target = (this.on && this.playing) ? Math.min(0.13, 0.045 + 0.085 * clamp(v, 0, 1)) : 0;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setTargetAtTime(target, now, 0.035);
+  }
+  stop() {
+    clearInterval(this.tick);
+    this.playing = false;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setTargetAtTime(0, now, 0.04);
+  }
+  setOn(on) { this.on = !!on; if (!this.on) this.stop(); }
+}
+const chalk = new Chalk();
+
 /* ============ السبورة (رسم حر) ============ */
 class Ink {
   constructor(cv) {
@@ -103,6 +167,7 @@ class Ink {
       this.cur = { color: state.color, w: state.size * 1000 / this.w, pen: state.pen, points: [p] };
       this.strokes.push(this.cur);
       this.dot(p, this.cur);
+      chalk.start();
     });
     cv.addEventListener('pointermove', e => {
       if (!this.cur) return;
@@ -112,8 +177,10 @@ class Ink {
         const p = this.pt(ev);
         const pts = this.cur.points;
         const last = pts[pts.length - 1];
-        if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 1.2) continue;
+        const d = Math.hypot(p[0] - last[0], p[1] - last[1]);
+        if (d < 1.2) continue;
         pts.push(p);
+        chalk.level(clamp(d / 16, 0, 1));
         if (pts.length >= 3) this.seg(pts[pts.length - 3], pts[pts.length - 2], pts[pts.length - 1], this.cur);
       }
     });
@@ -122,6 +189,7 @@ class Ink {
       const pts = this.cur.points;
       if (pts.length > 1) this.seg(pts[pts.length - 2], pts[pts.length - 1], pts[pts.length - 1], this.cur, true);
       this.cur = null;
+      chalk.stop();
       if (this.onChange) this.onChange();
     };
     cv.addEventListener('pointerup', end);
@@ -204,8 +272,8 @@ class Ink {
       }
     }
   }
-  undo() { this.strokes.pop(); this.redraw(); if (this.onChange) this.onChange(); }
-  clear() { this.strokes = []; this.cur = null; this.redraw(); if (this.onChange) this.onChange(); }
+  undo() { chalk.stop(); this.strokes.pop(); this.redraw(); if (this.onChange) this.onChange(); }
+  clear() { chalk.stop(); this.strokes = []; this.cur = null; this.redraw(); if (this.onChange) this.onChange(); }
   isEmpty() { return this.strokes.length === 0; }
 }
 const ink = new Ink(canvas);
@@ -788,6 +856,7 @@ function applyLang(lang, save) {
   $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   $$('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   const lab = $('#langLabel'); if (lab) lab.textContent = d.label;
+  renderSound();
   $$('.langopt').forEach(b => {
     const on = b.dataset.lang === LANG;
     b.classList.toggle('is-on', on);
@@ -819,6 +888,7 @@ function setMode(mode) {
   board.classList.remove('mode-watch', 'mode-trace', 'mode-write');
   board.classList.add('mode-' + mode);
   canvas.style.pointerEvents = mode === 'watch' ? 'none' : 'auto';
+  chalk.stop();
   ink.clear();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
@@ -958,6 +1028,7 @@ function selfTest() {
 
 function showHome() {
   document.body.classList.remove('is-letter');
+  chalk.stop();
   player.stop();
   viewLetter.hidden = true;
   viewHome.hidden = false;
@@ -1024,7 +1095,23 @@ const ro = new ResizeObserver(() => {
 });
 ro.observe(canvas);
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) player.pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { player.pause(); chalk.stop(); } });
+
+/* ============ زر الصوت ============ */
+function renderSound() {
+  const b = $('#sndBtn');
+  if (!b) return;
+  b.classList.toggle('is-off', !SOUND);
+  b.setAttribute('aria-pressed', SOUND ? 'true' : 'false');
+  b.setAttribute('aria-label', t(SOUND ? 'soundOnAria' : 'soundOffAria'));
+  b.title = t(SOUND ? 'soundOnAria' : 'soundOffAria');
+}
+$('#sndBtn').onclick = () => {
+  SOUND = !SOUND;
+  try { localStorage.setItem('khattiin.sound', SOUND ? '1' : '0'); } catch (e) {}
+  chalk.setOn(SOUND);
+  renderSound();
+};
 
 /* ============ مبدّل اللغة ============ */
 const langBtn = $('#langBtn'), langMenu = $('#langMenu'), langWrap = $('#langWrap');

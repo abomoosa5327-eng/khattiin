@@ -76,11 +76,28 @@ body{
 .backbtn:active{transform:scale(.97)}
 html[dir="rtl"] .topbar>*{direction:rtl}
 html[dir="ltr"] .topbar>*{direction:ltr}
-.brand{justify-self:center}
-.backbtn{justify-self:end}
+.topbar-left{grid-column:1}
+.brand{grid-column:2;justify-self:center}
+.backbtn{grid-column:3;justify-self:end}
 .topbar-side{width:40px}
 
-/* ---------- مبدّل اللغة ---------- */
+/* ---------- مبدّل اللغة وصوت الطباشير ---------- */
+.topbar-left{display:flex;align-items:center;gap:6px;justify-self:start;min-width:0}
+.sndbtn{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:34px;height:34px;flex:0 0 34px;padding:0;
+  background:var(--card);border:1px solid var(--paper-edge);border-radius:999px;
+  color:var(--green);cursor:pointer;box-shadow:var(--shadow-soft);
+  transition:border-color .15s,transform .1s,color .15s;
+}
+.sndbtn:hover{border-color:var(--brand-gold)}
+.sndbtn:active{transform:scale(.95)}
+.sndbtn:focus-visible{outline:2.5px solid var(--brand-gold);outline-offset:2px}
+.sndbtn svg{width:19px;height:19px}
+.sndbtn .snd-off{display:none}
+.sndbtn.is-off{color:var(--ink-soft)}
+.sndbtn.is-off .snd-on{display:none}
+.sndbtn.is-off .snd-off{display:block}
 .langwrap{position:relative;justify-self:start}
 .langbtn{
   display:inline-flex;align-items:center;gap:6px;
