@@ -410,7 +410,7 @@ html[dir="ltr"] .topbar>*{direction:ltr}
 .thickbar input[type=range]::-moz-range-thumb{
   width:21px;height:21px;border-radius:50%;background:var(--brand-gold);border:3px solid #FFFCF4;cursor:pointer;
 }
-.row2{display:flex;gap:6px;justify-content:center;flex:1 1 100%}
+.row2{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;flex:1 1 100%}
 .swatches{display:inline-flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--paper-edge);border-radius:14px;padding:6px 10px}
 .sw{width:23px;height:23px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
 .sw.is-on{border-color:var(--navy)}

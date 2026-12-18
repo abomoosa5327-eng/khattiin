@@ -64,6 +64,49 @@ const PENS = [
   { id: 'marker', key: 'penMarker' },
 ];
 
+/* ============ أدوات الفرشاة: نفس المجموعة في «تتبّع» و«اكتب» ============ */
+function brushToolsHTML() {
+  return `
+      <div class="palette" role="group" aria-label="${t('colorAria')}">
+        ${COLORS.map(c => `<button class="sw ${c === state.color ? 'is-on' : ''}" type="button" data-color="${c}" style="background:${c}" aria-label="${t('swatchAria')}"></button>`).join('')}
+      </div>
+      <div class="pens" role="group" aria-label="${t('penAria')}">
+        ${PENS.map(p => `<button class="pen-btn ${state.pen === p.id ? 'is-on' : ''}" type="button" data-pen="${p.id}"><i class="pi pi-${p.id}"></i><span>${t(p.key)}</span></button>`).join('')}
+      </div>
+      <div class="thickbar">
+        <span class="sb-title">${t('thickTitle')}</span>
+        <div class="sb-row">
+          <span class="sb-end">${t('thin')}</span>
+          <input id="thickRange" type="range" min="3" max="30" step="1" value="${state.size}" aria-label="${t('thickTitle')}">
+          <span class="sb-end">${t('thick')}</span>
+          <span class="sb-val" id="thickVal">${num(state.size)}</span>
+        </div>
+      </div>`;
+}
+
+function wireBrushTools() {
+  $$('.sw', controls).forEach(b => {
+    b.onclick = () => {
+      state.color = b.dataset.color;
+      localStorage.setItem('khattiin.color', state.color);
+      $$('.sw', controls).forEach(x => x.classList.toggle('is-on', x === b));
+    };
+  });
+  $$('.pen-btn', controls).forEach(b => {
+    b.onclick = () => {
+      state.pen = b.dataset.pen;
+      localStorage.setItem('khattiin.pen', state.pen);
+      $$('.pen-btn', controls).forEach(x => x.classList.toggle('is-on', x === b));
+    };
+  });
+  const tr = $('#thickRange', controls);
+  if (tr) tr.oninput = () => {
+    state.size = clamp(parseInt(tr.value, 10) || 9, 3, 30);
+    localStorage.setItem('khattiin.size', state.size);
+    $('#thickVal').textContent = num(state.size);
+  };
+}
+
 /* ============ صوت الطباشير (مُصنَّع، غير موسيقي) ============ */
 let SOUND = (localStorage.getItem('khattiin.sound') !== '0');
 
@@ -800,11 +843,14 @@ function renderControls() {
       $('#speedVal').textContent = spText(state.speed);
     };
   } else if (state.mode === 'trace') {
-    controls.innerHTML = `
-      <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>${t('undo')}</span></button>
-      <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>${t('clear')}</span></button>
-      <button class="ctrl ${state.modelOn ? 'is-on' : ''}" data-act="model" type="button">${state.modelOn ? ICON.eye : ICON.eyeoff}<span>${t(state.modelOn ? 'hideModel' : 'showModel')}</span></button>
-      <button class="ctrl" data-act="score" type="button">${ICON.check}<span>${t('check')}</span></button>`;
+    controls.innerHTML = brushToolsHTML() + `
+      <div class="row2">
+        <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>${t('undo')}</span></button>
+        <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>${t('clear')}</span></button>
+        <button class="ctrl ${state.modelOn ? 'is-on' : ''}" data-act="model" type="button">${state.modelOn ? ICON.eye : ICON.eyeoff}<span>${t(state.modelOn ? 'hideModel' : 'showModel')}</span></button>
+        <button class="ctrl" data-act="score" type="button">${ICON.check}<span>${t('check')}</span></button>
+      </div>`;
+    wireBrushTools();
     $('[data-act="undo"]', controls).onclick = () => ink.undo();
     $('[data-act="clear"]', controls).onclick = () => { ink.clear(); scoreCard.hidden = true; };
     $('[data-act="model"]', controls).onclick = () => {
@@ -814,46 +860,12 @@ function renderControls() {
     };
     $('[data-act="score"]', controls).onclick = () => evaluate();
   } else {
-    controls.innerHTML = `
-      <div class="palette" role="group" aria-label="${t('colorAria')}">
-        ${COLORS.map(c => `<button class="sw ${c === state.color ? 'is-on' : ''}" type="button" data-color="${c}" style="background:${c}" aria-label="${t('swatchAria')}"></button>`).join('')}
-      </div>
-      <div class="pens" role="group" aria-label="${t('penAria')}">
-        ${PENS.map(p => `<button class="pen-btn ${state.pen === p.id ? 'is-on' : ''}" type="button" data-pen="${p.id}"><i class="pi pi-${p.id}"></i><span>${t(p.key)}</span></button>`).join('')}
-      </div>
-      <div class="thickbar">
-        <span class="sb-title">${t('thickTitle')}</span>
-        <div class="sb-row">
-          <span class="sb-end">${t('thin')}</span>
-          <input id="thickRange" type="range" min="3" max="30" step="1" value="${state.size}" aria-label="${t('thickTitle')}">
-          <span class="sb-end">${t('thick')}</span>
-          <span class="sb-val" id="thickVal">${num(state.size)}</span>
-        </div>
-      </div>
+    controls.innerHTML = brushToolsHTML() + `
       <div class="row2">
         <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>${t('undo')}</span></button>
         <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>${t('clear')}</span></button>
       </div>`;
-    $$('.sw', controls).forEach(b => {
-      b.onclick = () => {
-        state.color = b.dataset.color;
-        localStorage.setItem('khattiin.color', state.color);
-        $$('.sw', controls).forEach(x => x.classList.toggle('is-on', x === b));
-      };
-    });
-    $$('.pen-btn', controls).forEach(b => {
-      b.onclick = () => {
-        state.pen = b.dataset.pen;
-        localStorage.setItem('khattiin.pen', state.pen);
-        $$('.pen-btn', controls).forEach(x => x.classList.toggle('is-on', x === b));
-      };
-    });
-    const tr = $('#thickRange', controls);
-    tr.oninput = () => {
-      state.size = clamp(parseInt(tr.value, 10) || 9, 3, 30);
-      localStorage.setItem('khattiin.size', state.size);
-      $('#thickVal').textContent = num(state.size);
-    };
+    wireBrushTools();
     $('[data-act="undo"]', controls).onclick = () => ink.undo();
     $('[data-act="clear"]', controls).onclick = () => ink.clear();
   }
