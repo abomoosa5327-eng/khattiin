@@ -38,12 +38,23 @@ const state = {
   speed: clamp(+(localStorage.getItem('khattiin.speed') || 1), 0.2, 3),
   color: localStorage.getItem('khattiin.color') || '#0F7A4A',
   size: +(localStorage.getItem('khattiin.size') || 9),
+  pen: localStorage.getItem('khattiin.pen') || 'qalam',
   modelOn: true,
   form: 'iso',
 };
 
-const COLORS = ['#0F7A4A', '#0B3A6C', '#C49A52', '#B82828', '#1E1B2E'];
-const SIZES = [{ w: 5, d: 8 }, { w: 9, d: 13 }, { w: 14, d: 19 }];
+const COLORS = [
+  '#0F7A4A', '#0B3A6C', '#1E1B2E', '#6A6478',
+  '#C49A52', '#B82828', '#B4553A', '#7A4E9E',
+  '#0E8A8A', '#2E7D32', '#D4A017', '#C2185B',
+  '#3F51B5', '#5D4037', '#00838F', '#8D6E63',
+];
+const PENS = [
+  { id: 'qalam', name: 'قلم' },
+  { id: 'brush', name: 'فرشاة' },
+  { id: 'pencil', name: 'رصاص' },
+  { id: 'marker', name: 'ماركر' },
+];
 
 /* ============ السبورة (رسم حر) ============ */
 class Ink {
@@ -80,7 +91,7 @@ class Ink {
       e.preventDefault();
       cv.setPointerCapture(e.pointerId);
       const p = this.pt(e);
-      this.cur = { color: state.color, w: state.size * 1000 / this.w, points: [p] };
+      this.cur = { color: state.color, w: state.size * 1000 / this.w, pen: state.pen, points: [p] };
       this.strokes.push(this.cur);
       this.dot(p, this.cur);
     });
@@ -107,42 +118,81 @@ class Ink {
     cv.addEventListener('pointerup', end);
     cv.addEventListener('pointercancel', end);
   }
-  style(s) {
+  style(s, w, alpha) {
     const ctx = this.ctx;
     ctx.strokeStyle = s.color; ctx.fillStyle = s.color;
-    ctx.lineWidth = s.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = w === undefined ? s.w : w;
+    ctx.lineCap = s.pen === 'marker' ? 'butt' : 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+  }
+  taper(len, base) {
+    // أسرع = أرفع (فرشاة)
+    const k = clamp(1.25 - len / 34, 0.45, 1.25);
+    return base * k;
   }
   dot(p, s) {
-    this.setTransform(); this.style(s);
+    this.setTransform();
+    const pen = s.pen || 'qalam';
+    const alpha = pen === 'brush' ? 0.9 : pen === 'pencil' ? 0.5 : pen === 'marker' ? 0.6 : 1;
+    const k = pen === 'brush' ? 1.1 : pen === 'marker' ? 1.25 : pen === 'pencil' ? 0.75 : 1;
+    this.style(s, s.w, alpha);
     this.ctx.beginPath();
-    this.ctx.arc(p[0], p[1], s.w / 2, 0, Math.PI * 2);
+    this.ctx.arc(p[0], p[1], s.w * k / 2, 0, Math.PI * 2);
     this.ctx.fill();
+    this.ctx.globalAlpha = 1;
   }
   seg(a, b, c, s, final) {
-    this.setTransform(); this.style(s);
+    this.setTransform();
     const m1 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const m2 = final ? [c[0], c[1]] : [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2];
-    this.ctx.beginPath();
-    this.ctx.moveTo(m1[0], m1[1]);
-    this.ctx.quadraticCurveTo(b[0], b[1], m2[0], m2[1]);
-    this.ctx.stroke();
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const path = () => {
+      this.ctx.beginPath();
+      this.ctx.moveTo(m1[0], m1[1]);
+      this.ctx.quadraticCurveTo(b[0], b[1], m2[0], m2[1]);
+      this.ctx.stroke();
+    };
+    const pen = s.pen || 'qalam';
+    if (pen === 'brush') {
+      this.style(s, this.taper(len, s.w) * 1.35, 0.28); path();
+      this.style(s, this.taper(len, s.w) * 0.78, 0.95); path();
+    } else if (pen === 'pencil') {
+      this.style(s, s.w * 0.72, 0.42); path();
+      this.style(s, s.w * 0.34, 0.35); path();
+      this.ctx.globalAlpha = 0.5;
+      for (let i = 0; i < 3; i++) {
+        const t = Math.random();
+        const x = m1[0] + (m2[0] - m1[0]) * t + (Math.random() - 0.5) * s.w * 0.7;
+        const y = m1[1] + (m2[1] - m1[1]) * t + (Math.random() - 0.5) * s.w * 0.7;
+        this.ctx.beginPath();
+        this.ctx.arc(x, y, s.w * 0.14, 0, Math.PI * 2);
+        this.ctx.fill();
+      }
+      this.ctx.globalAlpha = 1;
+    } else if (pen === 'marker') {
+      this.style(s, s.w * 1.35, 0.55); path();
+      this.style(s, s.w * 1.1, 0.35); path();
+      this.ctx.globalAlpha = 1;
+    } else {
+      this.style(s, s.w, 1); path();
+    }
+    this.ctx.globalAlpha = 1;
   }
   redraw() {
     this.setTransform();
     this.ctx.clearRect(0, 0, 1000, 1000);
     for (const s of this.strokes) {
       const pts = s.points;
-      this.style(s);
       if (pts.length === 1) { this.dot(pts[0], s); continue; }
-      this.ctx.beginPath();
-      this.ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < pts.length - 1; i++) {
-        const m = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
-        this.ctx.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]);
+      if (pts.length === 2) {
+        if (pts[0][0] === pts[1][0] && pts[0][1] === pts[1][1]) { this.dot(pts[0], s); continue; }
+        this.seg(pts[0], pts[1], pts[1], s, true);
+        continue;
       }
-      const last = pts[pts.length - 1];
-      this.ctx.lineTo(last[0], last[1]);
-      this.ctx.stroke();
+      for (let i = 2; i < pts.length; i++) {
+        this.seg(pts[i - 2], pts[i - 1], pts[i], s, i === pts.length - 1);
+      }
     }
   }
   undo() { this.strokes.pop(); this.redraw(); if (this.onChange) this.onChange(); }
@@ -339,17 +389,52 @@ function buildModel(letter) {
   off.width = N; off.height = N;
   const ctx = off.getContext('2d', { willReadFrequently: true });
   const sc = N / 100;
+  const k = state.form === 'con' ? 0.86 : 0.58;   // نفس تحويل مجموعة السبورة
   ctx.clearRect(0, 0, N, N);
   ctx.fillStyle = '#000';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   const spec = glyphSpec(letter);
+  ctx.save();
+  ctx.translate(50 * sc, 50 * sc);
+  ctx.scale(k, k);
+  ctx.translate(-50 * sc, -50 * sc);
   ctx.font = `700 ${spec.fontSize * sc}px 'Scheherazade New', serif`;
   ctx.fillText(spec.text, spec.x * sc, spec.y * sc);
+  ctx.restore();
   const data = ctx.getImageData(0, 0, N, N).data;
   const grid = new Uint8Array(N * N);
   let count = 0;
   for (let i = 0; i < N * N; i++) if (data[i * 4 + 3] > 60) { grid[i] = 1; count++; }
+  // فصل الجسم عن النقط: المكوّنات الصغيرة هي النقط
+  const lab = new Int16Array(N * N);
+  const comps = [];
+  for (let i = 0; i < N * N; i++) {
+    if (!grid[i] || lab[i]) continue;
+    const stack = [i];
+    lab[i] = comps.length + 1;
+    const px = [];
+    while (stack.length) {
+      const c = stack.pop();
+      px.push(c);
+      const cx = c % N, cy = (c / N) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = cy + dy, xx = cx + dx;
+        if (yy < 0 || xx < 0 || yy >= N || xx >= N) continue;
+        const j = yy * N + xx;
+        if (grid[j] && !lab[j]) { lab[j] = comps.length + 1; stack.push(j); }
+      }
+    }
+    comps.push(px);
+  }
+  comps.sort((a, b) => b.length - a.length);
+  const body = new Uint8Array(N * N);
+  const dots = [];
+  const big = comps.length ? comps[0].length : 0;
+  for (const px of comps) {
+    if (px.length > 0.22 * big) { for (const i of px) body[i] = 1; }
+    else dots.push(px);
+  }
   // توسيع النموذج خليتين
   const dil = new Uint8Array(N * N);
   const R = 2;
@@ -361,7 +446,7 @@ function buildModel(letter) {
       dil[yy * N + xx] = 1;
     }
   }
-  model = { N, grid, dil, count };
+  model = { N, grid, dil, count, body, dots };
 }
 
 function evaluate() {
@@ -370,34 +455,55 @@ function evaluate() {
     showScore('', 'ارسم الحرف أولًا ثم اضغط «تقييم».');
     return;
   }
-  const { N, grid, dil, count } = model;
+  const { N, dil, body, dots } = model;
   const drawn = new Uint8Array(N * N);
   let drawnCount = 0;
   for (const s of ink.strokes) {
-    const rad = (s.w / 1000 * N) / 2 + 1.1;
+    const rad = (s.w / 1000 * N) / 2 + 1.2;
     for (const p of s.points) {
       const cx = p[0] / 1000 * N, cy = p[1] / 1000 * N;
       const x0 = Math.max(0, Math.floor(cx - rad)), x1 = Math.min(N - 1, Math.ceil(cx + rad));
       const y0 = Math.max(0, Math.floor(cy - rad)), y1 = Math.min(N - 1, Math.ceil(cy + rad));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        if (drawn[y * N + x]) continue;
-        const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-        if (d <= rad) { drawn[y * N + x] = 1; drawnCount++; }
+        const i = y * N + x;
+        if (drawn[i]) continue;
+        if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad) { drawn[i] = 1; drawnCount++; }
       }
     }
   }
-  let hit = 0, inside = 0;
-  for (let i = 0; i < N * N; i++) {
-    if (grid[i] && drawn[i]) hit++;
-    if (drawn[i] && dil[i]) inside++;
+  // ١) تغطية جسم الحرف (بسماحية ١٥٪)
+  let bodyTotal = 0, bodyHit = 0;
+  for (let i = 0; i < N * N; i++) if (body[i]) { bodyTotal++; if (drawn[i]) bodyHit++; }
+  const cover = bodyTotal ? bodyHit / bodyTotal : 0;
+  // ٢) الرسم خارج الحرف (بسماحية ٢٥٪)
+  let inside = 0;
+  for (let i = 0; i < N * N; i++) if (drawn[i] && dil[i]) inside++;
+  const prec = drawnCount ? inside / drawnCount : 0;
+  // ٣) النقط: كل نقطة لازم يكون عليها حبر
+  let dotsOk = 0;
+  for (const d of dots) {
+    let hit = 0;
+    for (const i of d) if (drawn[i]) hit++;
+    if (hit / d.length >= 0.30) dotsOk++;
   }
-  const recall = count ? hit / count : 0;
-  const precision = drawnCount ? inside / drawnCount : 0;
-  const score = Math.round(clamp(100 * (0.68 * recall + 0.32 * precision), 0, 100));
+  const dotsMissed = dots.length - dotsOk;
+
+  const bodyPen = clamp((0.85 - cover) / 0.85, 0, 1) * 40;
+  const precPen = clamp((0.72 - prec) / 0.72, 0, 1) * 28;
+  const dotPen = Math.min(32, dotsMissed * 12);
+  const score = Math.round(clamp(100 - bodyPen - precPen - dotPen, 0, 100));
+
   let msg;
-  if (score >= 85) msg = 'ممتاز، رسمك قريب جدًا من الحرف.';
-  else if (score >= 65) msg = 'جيد، جرّب مرة أخرى وتابع النموذج بدقة أكبر.';
-  else msg = 'أعد المحاولة، ابدأ من موضع البداية واتبع اتجاه الضربة.';
+  const parts = [];
+  if (dotsMissed > 0) parts.push(dotsMissed === 1 ? 'ناقصة نقطة' : `ناقص ${arNum(dotsMissed)} نقط`);
+  if (bodyPen > 16) parts.push('جزء من جسم الحرف ناقص');
+  if (precPen > 14) parts.push('في خطوط خارجة عن شكل الحرف');
+  if (!parts.length) {
+    msg = score >= 85 ? 'ممتاز، الحرف صحيح والنقط في مكانها.'
+      : 'جيد جدًا، الحرف قريب من الصحيح — جرّب مرة أخرى.';
+  } else {
+    msg = 'راجع: ' + parts.join('، ') + '.';
+  }
   showScore(arNum(score) + '٪', msg);
 }
 function showScore(num, txt) {
@@ -463,14 +569,25 @@ function renderControls() {
     $('[data-act="score"]', controls).onclick = () => evaluate();
   } else {
     controls.innerHTML = `
-      <div class="swatches" role="group" aria-label="لون الكتابة">
+      <div class="palette" role="group" aria-label="لون الحبر">
         ${COLORS.map(c => `<button class="sw ${c === state.color ? 'is-on' : ''}" type="button" data-color="${c}" style="background:${c}" aria-label="لون"></button>`).join('')}
       </div>
-      <div class="sizes" role="group" aria-label="سُمك القلم">
-        ${SIZES.map(s => `<button class="sz ${s.w === state.size ? 'is-on' : ''}" type="button" data-size="${s.w}" aria-label="سُمك"><i style="width:${s.d}px;height:${s.d}px"></i></button>`).join('')}
+      <div class="pens" role="group" aria-label="نوع القلم">
+        ${PENS.map(p => `<button class="pen-btn ${state.pen === p.id ? 'is-on' : ''}" type="button" data-pen="${p.id}"><i class="pi pi-${p.id}"></i><span>${p.name}</span></button>`).join('')}
       </div>
-      <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>تراجع</span></button>
-      <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>مسح</span></button>`;
+      <div class="thickbar">
+        <span class="sb-title">سُمك القلم</span>
+        <div class="sb-row">
+          <span class="sb-end">رفيع</span>
+          <input id="thickRange" type="range" min="3" max="30" step="1" value="${state.size}" aria-label="سُمك القلم">
+          <span class="sb-end">عريض</span>
+          <span class="sb-val" id="thickVal">${arNum(state.size)}</span>
+        </div>
+      </div>
+      <div class="row2">
+        <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>تراجع</span></button>
+        <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>مسح</span></button>
+      </div>`;
     $$('.sw', controls).forEach(b => {
       b.onclick = () => {
         state.color = b.dataset.color;
@@ -478,13 +595,19 @@ function renderControls() {
         $$('.sw', controls).forEach(x => x.classList.toggle('is-on', x === b));
       };
     });
-    $$('.sz', controls).forEach(b => {
+    $$('.pen-btn', controls).forEach(b => {
       b.onclick = () => {
-        state.size = +b.dataset.size;
-        localStorage.setItem('khattiin.size', state.size);
-        $$('.sz', controls).forEach(x => x.classList.toggle('is-on', x === b));
+        state.pen = b.dataset.pen;
+        localStorage.setItem('khattiin.pen', state.pen);
+        $$('.pen-btn', controls).forEach(x => x.classList.toggle('is-on', x === b));
       };
     });
+    const tr = $('#thickRange', controls);
+    tr.oninput = () => {
+      state.size = clamp(parseInt(tr.value, 10) || 9, 3, 30);
+      localStorage.setItem('khattiin.size', state.size);
+      $('#thickVal').textContent = arNum(state.size);
+    };
     $('[data-act="undo"]', controls).onclick = () => ink.undo();
     $('[data-act="clear"]', controls).onclick = () => ink.clear();
   }
@@ -564,6 +687,25 @@ function openLetter(i) {
   }
   window.scrollTo(0, 0);
   buildModel(L);
+  if (new URLSearchParams(location.search).get('demo') === '1') demoFill(L);
+}
+
+function demoFill(L) {
+  const src = state.form === 'con' ? L.con : L.iso;
+  const k = state.form === 'con' ? 0.86 : 0.58;
+  setMode('write');
+  ink.clear();
+  for (const st of (src.dabs || [])) {
+    const pts = st.map(p => [(50 + k * (p[0] - 50)) * 10, (50 + k * (p[1] - 50)) * 10]);
+    ink.strokes.push({
+      color: state.color,
+      w: Math.max(6, st[0][2] * 2 * k * 10),
+      pen: 'qalam',
+      points: pts.length === 1 ? [pts[0], pts[0]] : pts,
+    });
+  }
+  ink.redraw();
+  evaluate();
 }
 
 function showHome() {
