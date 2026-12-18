@@ -191,6 +191,7 @@ body{
 .smark text{fill:#FFFCF4;font-family:var(--f-ui);font-weight:700;font-size:5.4px}
 .smark.is-next{opacity:.6}
 .smark.is-on{opacity:1}
+.smark.is-on.is-fade{opacity:.32}
 .smark.is-done{opacity:.28}
 .smark.is-on circle{animation:smark-pulse 1.1s ease-in-out infinite}
 @keyframes smark-pulse{0%,100%{r:4.6}50%{r:5.8}}

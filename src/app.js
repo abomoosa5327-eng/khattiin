@@ -244,7 +244,8 @@ class Player {
     if (!active && this.segs.length && vt < this.segs[0].start) active = this.segs[0];
     for (const s of this.segs) {
       const done = vt > s.start + s.dur;
-      s.badge.setAttribute('class', 'smark' + (active === s ? ' is-on' : (done ? ' is-done' : ' is-next')));
+      const early = active === s && (vt - s.start) < s.dur * 0.12;
+      s.badge.setAttribute('class', 'smark' + (active === s ? (early ? ' is-on' : ' is-on is-fade') : (done ? ' is-done' : ' is-next')));
     }
     if (active) {
       pen.style.opacity = '1';
