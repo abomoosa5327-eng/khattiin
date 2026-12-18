@@ -67,6 +67,47 @@ const PENS = [
 /* ============ صوت الطباشير (مُصنَّع، غير موسيقي) ============ */
 let SOUND = (localStorage.getItem('khattiin.sound') !== '0');
 
+/* نفس السلسلة تُستخدم للتشغيل الحي ولعيّنة المراجعة الصوتية (OfflineAudioContext) */
+function buildChalkGraph(ctx, dest) {
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(dest);
+  const len = Math.floor(ctx.sampleRate * 1.2);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    last = (last + 0.02 * w) / 1.02;
+    d[i] = clamp(last * 3.2, -1, 1);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2700; bp.Q.value = 0.8;
+  const grain = ctx.createGain(); grain.gain.value = 1;
+  src.connect(hp); hp.connect(bp); bp.connect(grain); grain.connect(master);
+  src.start();
+  return { master, grain, src };
+}
+
+/* نقرة ضغط قصيرة: دفعة ضجيج مُرشَّحة بتلاشٍ سريع — بلا نغمة */
+function tapGraph(ctx, dest, when, vol) {
+  const len = Math.floor(ctx.sampleRate * 0.055);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / len;
+    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2);
+  }
+  const s = ctx.createBufferSource(); s.buffer = buf;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 620;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1750; bp.Q.value = 0.9;
+  const g = ctx.createGain(); g.gain.value = vol === undefined ? 0.5 : vol;
+  s.connect(hp); hp.connect(bp); bp.connect(g); g.connect(dest);
+  s.start(when || 0);
+}
+
 class Chalk {
   constructor() { this.ctx = null; this.on = SOUND; this.playing = false; this.tick = 0; }
   ensure() {
@@ -74,26 +115,17 @@ class Chalk {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     const ctx = this.ctx = new AC();
-    this.master = ctx.createGain();
-    this.master.gain.value = 0;
-    this.master.connect(ctx.destination);
-    const len = Math.floor(ctx.sampleRate * 1.2);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      last = (last + 0.02 * w) / 1.02;
-      d[i] = clamp(last * 3.2, -1, 1);
-    }
-    this.src = ctx.createBufferSource();
-    this.src.buffer = buf; this.src.loop = true;
-    this.hp = ctx.createBiquadFilter(); this.hp.type = 'highpass'; this.hp.frequency.value = 900;
-    this.bp = ctx.createBiquadFilter(); this.bp.type = 'bandpass'; this.bp.frequency.value = 2700; this.bp.Q.value = 0.8;
-    this.grain = ctx.createGain(); this.grain.gain.value = 1;
-    this.src.connect(this.hp); this.hp.connect(this.bp); this.bp.connect(this.grain); this.grain.connect(this.master);
-    this.src.start();
+    const g = buildChalkGraph(ctx, ctx.destination);
+    this.master = g.master; this.grain = g.grain; this.src = g.src;
     return ctx;
+  }
+  /* نقرة زر: لا تعمل إلا بعد تفاعل سابق ومع الصوت مفعّل */
+  tap() {
+    if (!this.on) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    tapGraph(ctx, ctx.destination, ctx.currentTime + 0.001, 0.5);
   }
   start() {
     if (!this.on) return;
@@ -1111,7 +1143,17 @@ $('#sndBtn').onclick = () => {
   try { localStorage.setItem('khattiin.sound', SOUND ? '1' : '0'); } catch (e) {}
   chalk.setOn(SOUND);
   renderSound();
+  if (SOUND) chalk.tap();
 };
+
+/* نقرة خفيفة لكل زر إجراء في الموقع — نفس زر الكتم يشملها، ولا صوت قبل أول تفاعل */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('button, a');
+  if (!el || el.disabled) return;
+  if (el.id === 'sndBtn') return;
+  if (el.classList.contains('brand')) return;
+  chalk.tap();
+}, true);
 
 /* ============ مبدّل اللغة ============ */
 const langBtn = $('#langBtn'), langMenu = $('#langMenu'), langWrap = $('#langWrap');
