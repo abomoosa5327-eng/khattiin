@@ -192,12 +192,159 @@ def _branch(pix, first, blocked, limit=500):
     return n, far
 
 
+def _prune_inner_spurs(sk, dt, ratio=0.5, rounds=3):
+    """إزالة الفروع التي تنتهي داخل حبر سميك (لا عند طرف حقيقي): هي سبب دخول القلم
+    إلى تجويف الحرف ورجوعه. الطرف الحقيقي يكون عنده عمق الحبر صغيرًا."""
+    peak = float(dt.max()) or 1.0
+    for _ in range(rounds):
+        pix = set(zip(*np.nonzero(sk)))
+        ends = [p for p in pix if len(_nbrs(p, pix)) == 1]
+        removed = 0
+        for e in ends:
+            if e not in pix or dt[e] < ratio * peak:
+                continue
+            branch = [e]
+            prev = None
+            cur = e
+            while True:
+                nb = [n for n in _nbrs(cur, pix) if n != prev]
+                if len(nb) != 1:
+                    break
+                prev, cur = cur, nb[0]
+                branch.append(cur)
+            for q in branch[:-1]:
+                sk[q] = False
+                pix.discard(q)
+            removed += 1
+        if not removed:
+            break
+    return sk
+
+
+def _prune_spurs(sk, thr=10, rounds=4):
+    """إزالة الشعرات القصيرة من الهيكل: تُقلّل الدرجات الفردية فتختفي الرجوعات الزائدة."""
+    for _ in range(rounds):
+        pix = set(zip(*np.nonzero(sk)))
+        ends = [p for p in pix if len(_nbrs(p, pix)) == 1]
+        removed = 0
+        for e in ends:
+            if e not in pix:
+                continue
+            branch = [e]
+            prev = None
+            cur = e
+            while True:
+                nb = [n for n in _nbrs(cur, pix) if n != prev]
+                if len(nb) != 1:
+                    break
+                prev, cur = cur, nb[0]
+                branch.append(cur)
+                if len(branch) > thr:
+                    break
+            if len(branch) <= thr:
+                for q in branch[:-1]:
+                    sk[q] = False
+                    pix.discard(q)
+                removed += 1
+        if not removed:
+            break
+    return sk
+
+
+def _bfs_path(adj, src, dst):
+    """أقصر مسار في الهيكل بين نقطتين (بالبكسل)."""
+    from collections import deque
+    prev = {src: None}
+    q = deque([src])
+    while q:
+        u = q.popleft()
+        if u == dst:
+            break
+        for v in adj[u]:
+            if v not in prev:
+                prev[v] = u
+                q.append(v)
+    if dst not in prev:
+        return None
+    out = []
+    cur = dst
+    while cur is not None:
+        out.append(cur)
+        cur = prev[cur]
+    return out[::-1]
+
+
+def _euler_trail(adj, start):
+    """مسار أويلري يمرّ على كل ضلع مرة واحدة: الحلقات تُرسم مرة واحدة بلا رجوع،
+    ولا يُكرَّر الضلع إلا في الأسنان والفروع القصيرة (حيث يُرجع القلم كما في الكتابة)."""
+    odd = [p for p in adj if len(adj[p]) % 2 == 1]
+    dup = {}
+    # نُبقي طرفين فرديين ليكون المسار مفتوحًا (لا دورة ترجع إلى البداية)
+    while len(odd) > 2:
+        a = odd.pop(0)
+        best = None
+        for b in odd:
+            pth = _bfs_path(adj, a, b)
+            if pth is None:
+                continue
+            if best is None or len(pth) < best[0]:
+                best = (len(pth), b, pth)
+        if best is None:
+            break
+        _, b, pth = best
+        odd.remove(b)
+        for i in range(len(pth) - 1):
+            u, v = pth[i], pth[i + 1]
+            key = (min(u, v), max(u, v))
+            dup[key] = dup.get(key, 0) + 1
+    edges = []
+    eadj = {p: [] for p in adj}
+
+    def add_edge(u, v):
+        i = len(edges)
+        edges.append((u, v))
+        eadj[u].append(i)
+        eadj[v].append(i)
+
+    seen = set()
+    for u in adj:
+        for v in adj[u]:
+            key = (min(u, v), max(u, v))
+            if key in seen:
+                continue
+            seen.add(key)
+            add_edge(u, v)
+            for _ in range(dup.get(key, 0)):
+                add_edge(u, v)
+    used = [False] * len(edges)
+    odd_left = [p for p in adj if (len(eadj[p]) % 2) == 1]
+    if odd_left:
+        start = min(odd_left, key=lambda p: (p[1] - start[1]) ** 2 + (p[0] - start[0]) ** 2)
+    stack = [start]
+    trail = []
+    while stack:
+        v = stack[-1]
+        nxt = None
+        for i in eadj[v]:
+            if not used[i]:
+                nxt = i
+                break
+        if nxt is None:
+            trail.append(stack.pop())
+        else:
+            used[nxt] = True
+            u, w = edges[nxt]
+            stack.append(w if u == v else u)
+    trail.reverse()
+    return trail
+
+
 def pen_path(mask, mode, warn, hint=None):
     """مسار قلم واحد يغطي الحبر كله بترتيب الكتابة: يبدأ من نقطة البداية،
     ويدخل الأسنان والفروع القصيرة في مكانها، ويرجع على مساره عند اللزوم."""
     from skimage.morphology import skeletonize
     dt = ndimage.distance_transform_edt(mask)
-    sk = skeletonize(mask)
+    sk = _prune_inner_spurs(_prune_spurs(skeletonize(mask)), dt)
     pix = set(zip(*np.nonzero(sk)))
     if not pix:
         return [], dt
@@ -211,58 +358,8 @@ def pen_path(mask, mode, warn, hint=None):
     if start is None:
         start = max(pix, key=lambda p: (p[1], -p[0]))
 
-    sys.setrecursionlimit(200000)
-    path = [start]
-    visited = {start}
-    state = {'last': 0}
-    total_pix = len(pix)
-
-    def dfs(node, pdir):
-        cands = [n for n in _nbrs(node, pix) if n not in visited]
-        if not cands:
-            return
-        scored = []
-        for n in cands:
-            size, far = _branch(pix, n, node)
-            w = np.array([n[1] - node[1], n[0] - node[0]], float)
-            w /= (np.hypot(*w) or 1.0)
-            ang = -float(pdir[0] * w[0] + pdir[1] * w[1]) if pdir is not None else 0.0
-            spike = 0 if size <= 95 else 1
-            scored.append((spike, ang, size, n))
-        scored.sort(key=lambda t: (t[0], t[1]))
-        for spike, ang, size, n in scored:
-            if n in visited:
-                continue
-            visited.add(n)
-            path.append(n)
-            if len(visited) == total_pix:
-                state['last'] = len(path) - 1
-            d = np.array([n[1] - node[1], n[0] - node[0]], float)
-            d /= (np.hypot(*d) or 1.0)
-            dfs(n, d)
-            path.append(node)
-
-    first_dir = None
-    if len(_nbrs(start, pix)) > 1:
-        # ابدأ بالفرع الأقصر (رأس الميم ثم الذيول)
-        best = None
-        for n in _nbrs(start, pix):
-            size, _ = _branch(pix, n, start)
-            if best is None or size < best[0]:
-                best = (size, n)
-        first_dir = best[1]
-    if first_dir is not None:
-        visited.add(first_dir)
-        path.append(first_dir)
-        if len(visited) == total_pix:
-            state['last'] = len(path) - 1
-        d = np.array([first_dir[1] - start[1], first_dir[0] - start[0]], float)
-        d /= (np.hypot(*d) or 1.0)
-        dfs(first_dir, d)
-        path.append(start)
-    dfs(start, None)
-    if state['last']:
-        path = path[:state['last'] + 1]
+    adj = {p: _nbrs(p, pix) for p in pix}
+    path = _euler_trail(adj, start)
 
     chain = []
     for y, x in path:
