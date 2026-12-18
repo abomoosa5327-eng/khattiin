@@ -6,6 +6,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const AR_D = '٠١٢٣٤٥٦٧٨٩';
 const arNum = n => String(n).replace(/\d/g, d => AR_D[+d]);
+
+/* ============ اللغة ============ */
+let LANG = detectLang();
+const num = n => (LANG === 'ar' ? arNum(n) : String(n));
+const PCT = () => (LANG === 'ar' ? '٪' : '%');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const GLYPH_SIZE = 100;  // حجم خط الحرف داخل مربع ١٠٠×١٠٠
@@ -53,10 +58,10 @@ const COLORS = [
   '#3F51B5', '#5D4037', '#00838F', '#8D6E63',
 ];
 const PENS = [
-  { id: 'qalam', name: 'قلم' },
-  { id: 'brush', name: 'فرشاة' },
-  { id: 'pencil', name: 'رصاص' },
-  { id: 'marker', name: 'ماركر' },
+  { id: 'qalam', key: 'penQalam' },
+  { id: 'brush', key: 'penBrush' },
+  { id: 'pencil', key: 'penPencil' },
+  { id: 'marker', key: 'penMarker' },
 ];
 
 /* ============ السبورة (رسم حر) ============ */
@@ -248,8 +253,9 @@ function buildGhost(letter) {
 const GAP = 260;   // وقفة قصيرة بين ضربة وضربة
 
 function spText(v) {
-  const t = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
-  return arNum(t.replace('.', '٫')) + '×';
+  const s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  if (LANG === 'ar') return arNum(s.replace('.', '٫')) + '×';
+  return (LANG === 'es' ? s.replace('.', ',') : s) + '×';
 }
 
 class Player {
@@ -370,13 +376,14 @@ class Player {
     }
   }
   label(n) {
+    this.lastN = n;
     if (!strokeInfo) return;
     const total = this.segs.length;
     if (!total) { strokeInfo.hidden = true; return; }
     strokeInfo.hidden = false;
     strokeInfo.innerHTML = n
-      ? `<b>الضربة ${arNum(n)}</b> من ${arNum(total)}`
-      : `تمّت الضربات كلها — ${arNum(total)} ${total > 1 ? 'ضربات' : 'ضربة'}`;
+      ? `<b>${t('strokeN', { n: num(n) })}</b> ${t('strokeOfM', { m: num(total) })}`
+      : t('strokesDone', { n: num(total) });
   }
   tick(now) {
     if (!this.playing) return;
@@ -413,7 +420,7 @@ class Player {
     penTrail.style.opacity = '0';
     drawGroup.classList.remove('hide');
     for (const s of this.segs) s.badge.setAttribute('class', 'smark is-done');
-    if (strokeInfo) { strokeInfo.hidden = false; strokeInfo.innerHTML = 'الحرف كاملًا — اضغط «إعادة العرض» للتكرار'; }
+    if (strokeInfo) { strokeInfo.hidden = false; strokeInfo.innerHTML = t('letterDone'); }
     setPauseLabel(false);
     if (state.repeat && state.mode === 'watch') {
       clearTimeout(this.loopT);
@@ -568,7 +575,7 @@ function buildModel(letter) {
 function evaluate() {
   if (!model) return;
   if (ink.isEmpty()) {
-    showScore('', 'ارسم الحرف أولًا ثم اضغط «تقييم».');
+    showScore('', t('drawFirst'));
     return;
   }
   const { N, dil, dilTol, body, dots } = model;
@@ -628,16 +635,15 @@ function evaluate() {
 
   let msg;
   const parts = [];
-  if (dotsMissed > 0) parts.push(dotsMissed === 1 ? 'ناقصة نقطة' : `ناقص ${arNum(dotsMissed)} نقط`);
-  if (bodyPen > 12) parts.push('جزء من جسم الحرف ناقص');
-  if (precPen > 12) parts.push('في خطوط خارجة عن شكل الحرف');
+  if (dotsMissed > 0) parts.push(dotsMissed === 1 ? t('missOneDot') : t('missDots', { n: num(dotsMissed) }));
+  if (bodyPen > 12) parts.push(t('bodyMissing'));
+  if (precPen > 12) parts.push(t('extraStrokes'));
   if (!parts.length) {
-    msg = score >= 95 ? 'ممتاز، الحرف صحيح والنقط في مكانها — درجة كاملة.'
-      : 'جيد جدًا، الحرف قريب من الصحيح — جرّب مرة أخرى.';
+    msg = score >= 95 ? t('excellent') : t('veryGood');
   } else {
-    msg = 'راجع: ' + parts.join('، ') + '.';
+    msg = t('reviewPrefix') + parts.join(t('listSep')) + '.';
   }
-  showScore(arNum(score) + '٪', msg);
+  showScore(num(score) + PCT(), msg);
 }
 function showScore(num, txt) {
   scoreCard.hidden = false;
@@ -660,22 +666,22 @@ const ICON = {
 function setPauseLabel(playing) {
   const b = $('#pauseBtn');
   if (!b) return;
-  b.innerHTML = playing ? ICON.pause + '<span>إيقاف مؤقت</span>' : ICON.play + '<span>متابعة</span>';
+  b.innerHTML = playing ? ICON.pause + `<span>${t('pause')}</span>` : ICON.play + `<span>${t('resume')}</span>`;
 }
 
 function renderControls() {
   scoreCard.hidden = true;
   if (state.mode === 'watch') {
     controls.innerHTML = `
-      <button class="ctrl" id="replayBtn" type="button">${ICON.replay}<span>إعادة العرض</span></button>
-      <button class="ctrl" id="pauseBtn" type="button">${ICON.pause}<span>إيقاف مؤقت</span></button>
-      <button class="ctrl ${state.repeat ? 'is-on' : ''}" id="repeatBtn" type="button">${ICON.replay}<span>تكرار ${state.repeat ? 'مفعّل' : 'متوقف'}</span></button>
+      <button class="ctrl" id="replayBtn" type="button">${ICON.replay}<span>${t('replay')}</span></button>
+      <button class="ctrl" id="pauseBtn" type="button">${ICON.pause}<span>${t('pause')}</span></button>
+      <button class="ctrl ${state.repeat ? 'is-on' : ''}" id="repeatBtn" type="button">${ICON.replay}<span>${t(state.repeat ? 'repeatOn' : 'repeatOff')}</span></button>
       <div class="speedbar">
-        <span class="sb-title">شريط السرعة</span>
+        <span class="sb-title">${t('speedTitle')}</span>
         <div class="sb-row">
-          <span class="sb-end">٠٫٢× بطيء جدًا</span>
-          <input id="speedRange" type="range" min="0.2" max="3" step="0.1" value="${state.speed}" aria-label="شريط السرعة">
-          <span class="sb-end">٣× سريع جدًا</span>
+          <span class="sb-end">${t('speedSlow')}</span>
+          <input id="speedRange" type="range" min="0.2" max="3" step="0.1" value="${state.speed}" aria-label="${t('speedTitle')}">
+          <span class="sb-end">${t('speedFast')}</span>
         </div>
         <span class="sb-val" id="speedVal">${spText(state.speed)}</span>
       </div>`;
@@ -695,10 +701,10 @@ function renderControls() {
     };
   } else if (state.mode === 'trace') {
     controls.innerHTML = `
-      <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>تراجع</span></button>
-      <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>مسح</span></button>
-      <button class="ctrl ${state.modelOn ? 'is-on' : ''}" data-act="model" type="button">${state.modelOn ? ICON.eye : ICON.eyeoff}<span>${state.modelOn ? 'إخفاء النموذج' : 'إظهار النموذج'}</span></button>
-      <button class="ctrl" data-act="score" type="button">${ICON.check}<span>تقييم</span></button>`;
+      <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>${t('undo')}</span></button>
+      <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>${t('clear')}</span></button>
+      <button class="ctrl ${state.modelOn ? 'is-on' : ''}" data-act="model" type="button">${state.modelOn ? ICON.eye : ICON.eyeoff}<span>${t(state.modelOn ? 'hideModel' : 'showModel')}</span></button>
+      <button class="ctrl" data-act="score" type="button">${ICON.check}<span>${t('check')}</span></button>`;
     $('[data-act="undo"]', controls).onclick = () => ink.undo();
     $('[data-act="clear"]', controls).onclick = () => { ink.clear(); scoreCard.hidden = true; };
     $('[data-act="model"]', controls).onclick = () => {
@@ -709,24 +715,24 @@ function renderControls() {
     $('[data-act="score"]', controls).onclick = () => evaluate();
   } else {
     controls.innerHTML = `
-      <div class="palette" role="group" aria-label="لون الحبر">
-        ${COLORS.map(c => `<button class="sw ${c === state.color ? 'is-on' : ''}" type="button" data-color="${c}" style="background:${c}" aria-label="لون"></button>`).join('')}
+      <div class="palette" role="group" aria-label="${t('colorAria')}">
+        ${COLORS.map(c => `<button class="sw ${c === state.color ? 'is-on' : ''}" type="button" data-color="${c}" style="background:${c}" aria-label="${t('swatchAria')}"></button>`).join('')}
       </div>
-      <div class="pens" role="group" aria-label="نوع القلم">
-        ${PENS.map(p => `<button class="pen-btn ${state.pen === p.id ? 'is-on' : ''}" type="button" data-pen="${p.id}"><i class="pi pi-${p.id}"></i><span>${p.name}</span></button>`).join('')}
+      <div class="pens" role="group" aria-label="${t('penAria')}">
+        ${PENS.map(p => `<button class="pen-btn ${state.pen === p.id ? 'is-on' : ''}" type="button" data-pen="${p.id}"><i class="pi pi-${p.id}"></i><span>${t(p.key)}</span></button>`).join('')}
       </div>
       <div class="thickbar">
-        <span class="sb-title">سُمك القلم</span>
+        <span class="sb-title">${t('thickTitle')}</span>
         <div class="sb-row">
-          <span class="sb-end">رفيع</span>
-          <input id="thickRange" type="range" min="3" max="30" step="1" value="${state.size}" aria-label="سُمك القلم">
-          <span class="sb-end">عريض</span>
-          <span class="sb-val" id="thickVal">${arNum(state.size)}</span>
+          <span class="sb-end">${t('thin')}</span>
+          <input id="thickRange" type="range" min="3" max="30" step="1" value="${state.size}" aria-label="${t('thickTitle')}">
+          <span class="sb-end">${t('thick')}</span>
+          <span class="sb-val" id="thickVal">${num(state.size)}</span>
         </div>
       </div>
       <div class="row2">
-        <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>تراجع</span></button>
-        <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>مسح</span></button>
+        <button class="ctrl" data-act="undo" type="button">${ICON.undo}<span>${t('undo')}</span></button>
+        <button class="ctrl" data-act="clear" type="button">${ICON.clear}<span>${t('clear')}</span></button>
       </div>`;
     $$('.sw', controls).forEach(b => {
       b.onclick = () => {
@@ -746,10 +752,57 @@ function renderControls() {
     tr.oninput = () => {
       state.size = clamp(parseInt(tr.value, 10) || 9, 3, 30);
       localStorage.setItem('khattiin.size', state.size);
-      $('#thickVal').textContent = arNum(state.size);
+      $('#thickVal').textContent = num(state.size);
     };
     $('[data-act="undo"]', controls).onclick = () => ink.undo();
     $('[data-act="clear"]', controls).onclick = () => ink.clear();
+  }
+}
+
+/* ============ اللغة: الترجمة وإعادة الرسم ============ */
+function t(key, vars) {
+  const d = I18N[LANG] || I18N.ar;
+  let s = (d[key] !== undefined) ? d[key] : (I18N.ar[key] !== undefined ? I18N.ar[key] : key);
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? vars[k] : m));
+  return s;
+}
+
+function letterSubText() {
+  const L = currentLetter();
+  if (!L) return '';
+  const form = L.connect ? t('formBoth') : t('iso');
+  const script = state.script === 'ruq' ? t('ruqah') : t('naskh');
+  return t('letterSub', { form, script });
+}
+
+function applyLang(lang, save) {
+  LANG = LANGS.includes(lang) ? lang : 'ar';
+  if (save !== false) { try { localStorage.setItem('khattiin.lang', LANG); } catch (e) {} }
+  const d = I18N[LANG];
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = d.dir;
+  document.title = d.title;
+  const md = $('#metaDesc'); if (md) md.setAttribute('content', d.desc);
+  const ogt = $('#ogTitle'); if (ogt) ogt.setAttribute('content', d.title);
+  const ogd = $('#ogDesc'); if (ogd) ogd.setAttribute('content', d.desc);
+  $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  $$('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+  const lab = $('#langLabel'); if (lab) lab.textContent = d.label;
+  $$('.langopt').forEach(b => {
+    const on = b.dataset.lang === LANG;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const kk = $('#fbrandKhattiin'), ss = $('#fbrandShahrayn');
+  if (kk) kk.setAttribute('aria-label', t('cardAria', { name: t('khattiinName') }));
+  if (ss) ss.setAttribute('aria-label', t('cardAria', { name: t('shahraynName') }));
+  $$('.step-n').forEach((el, i) => { el.textContent = num(i + 1); });
+  $$('.tab-n').forEach((el, i) => { el.textContent = num(i + 1); });
+  buildGrid();
+  if (!viewLetter.hidden) {
+    const subEl = $('#letterSub'); if (subEl) subEl.textContent = letterSubText();
+    renderControls();
+    if (player.lastN !== undefined) player.label(player.lastN);
   }
 }
 
@@ -797,9 +850,8 @@ function openLetter(i) {
   backBtn.hidden = false;
   $('#letterTitle').textContent = L.name;
   $('#letterChip').textContent = L.ch;
-  $('#letterForm').textContent = L.connect ? 'منفصل ومتصل' : 'منفصل';
-  const scEl = $('#letterScript');
-  if (scEl) scEl.textContent = state.script === 'ruq' ? 'الرُّقعة' : 'النسخ';
+  const subEl0 = $('#letterSub');
+  if (subEl0) subEl0.textContent = letterSubText();
   const spec = glyphSpec(L);
   const bg = document.getElementById('boardGroup');
   if (bg) bg.setAttribute('transform', state.form === 'con'
@@ -826,9 +878,6 @@ function openLetter(i) {
   const next = LETTERS[(state.idx + 1) % LETTERS.length];
   $('#prevName').textContent = prev.name;
   $('#nextName').textContent = next.name;
-  const qs = new URLSearchParams(location.search);
-  const mm = qs.get('m');
-  if (mm && ['watch','trace','write'].includes(mm)) state.mode = mm;
   setMode(state.mode);
   const dbg = qs.get('t');
   if (dbg !== null) state.repeat = false;
@@ -919,7 +968,13 @@ function route() {
   const m = h.match(/^letter\/([a-z0-9]+)/i);
   if (m) {
     const i = LETTERS.findIndex(l => l.id === m[1]);
-    if (i >= 0) { openLetter(i); return; }
+    if (i >= 0) {
+      /* فتح الحرف يبدأ دائمًا بوضع «شاهد»، إلا إذا طلب الرابط وضعًا صريحًا */
+      const qm = new URLSearchParams(location.search).get('m');
+      state.mode = (qm && ['watch','trace','write'].includes(qm)) ? qm : 'watch';
+      openLetter(i);
+      return;
+    }
   }
   showHome();
 }
@@ -932,7 +987,7 @@ function buildGrid() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'lcard';
-    b.setAttribute('aria-label', `${L.name} — شاهد وتتبّع واكتب`);
+    b.setAttribute('aria-label', t('letterCardAria', { name: L.name }));
     const conn = L.connect ? `ـ${L.ch}ـ` : `ـ${L.ch}`;
     b.innerHTML = `<span class="gl">${L.ch}</span><span class="gl-conn">${conn}</span><span class="nm">${L.name}</span>`;
     b.onclick = () => { location.hash = 'letter/' + L.id; };
@@ -970,8 +1025,23 @@ ro.observe(canvas);
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) player.pause(); });
 
+/* ============ مبدّل اللغة ============ */
+const langBtn = $('#langBtn'), langMenu = $('#langMenu'), langWrap = $('#langWrap');
+function closeLangMenu() { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
+langBtn.onclick = (e) => {
+  e.stopPropagation();
+  const open = langMenu.hidden;
+  langMenu.hidden = !open;
+  langBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+$$('.langopt').forEach(b => {
+  b.onclick = (e) => { e.stopPropagation(); closeLangMenu(); if (b.dataset.lang !== LANG) applyLang(b.dataset.lang); };
+});
+document.addEventListener('click', (e) => { if (!langMenu.hidden && !langWrap.contains(e.target)) closeLangMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLangMenu(); });
+
 /* ============ بدء التشغيل ============ */
-buildGrid();
+applyLang(LANG, false);
 if (document.fonts && document.fonts.load) {
   Promise.all([
     document.fonts.load(`700 ${GLYPH_SIZE}px 'Scheherazade New'`),

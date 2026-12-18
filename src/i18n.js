@@ -1,0 +1,145 @@
+/* ====== لغات الموقع: العربية والإنجليزية والإسبانية ====== */
+'use strict';
+
+const I18N = {
+  ar: {
+    dir: 'rtl', label: 'العربية',
+    title: 'خطِّين — تعلّم كتابة الحروف العربية بالنسخ والرُّقعة',
+    desc: 'خطِّين: تعلّم كتابة الحروف العربية بخطَّي النسخ والرُّقعة — شاهد الحرف يُكتب بترتيب ضرباته، تتبّع بيدك، ثم اكتب بنفسك.',
+    back: 'الحروف',
+    brandAria: 'خطِّين — الصفحة الرئيسية',
+    langAria: 'اللغة',
+    heroTitle: 'تعلّم كتابة الحروف العربية',
+    heroSub: 'شاهد الحرف يُكتب بترتيب ضرباته، ثم تتبّع شكله بإصبعك، ثم اكتبه بنفسك على السبورة — بخطَّي النسخ والرُّقعة.',
+    step1: 'شاهد', step2: 'تتبّع', step3: 'اكتب بنفسك',
+    lettersTitle: 'حروف الهجاء',
+    lettersNote: '٢٨ حرفًا',
+    footLine: 'خطُّ النسخ والرُّقعة — منفصل ومتصل',
+    khattiinName: 'منصة خطِّين (النسخ والرُّقعة)',
+    shahraynName: 'منصة شهرين',
+    brandCta: 'القناة على تليجرام',
+    cardAria: '{name} — القناة على تليجرام',
+    scriptAria: 'نوع الخط', naskh: 'النسخ', ruqah: 'الرُّقعة',
+    formAria: 'شكل الحرف', iso: 'منفصل', con: 'متصل', formBoth: 'منفصل ومتصل',
+    modesAria: 'أوضاع التعلّم', modeWatch: 'شاهد', modeTrace: 'تتبّع', modeWrite: 'اكتب بنفسي',
+    letterSub: 'حرف {form} — خط {script}',
+    navAria: 'التنقل بين الحروف', prev: 'السابق', next: 'التالي',
+    strokeN: 'الضربة {n}', strokeOfM: 'من {m}',
+    letterCardAria: '{name} — شاهد وتتبّع واكتب',
+    strokesDone: 'تمّت الضربات كلها — {n} ضربة',
+    letterDone: 'الحرف كاملًا — اضغط «إعادة العرض» للتكرار',
+    replay: 'إعادة العرض', pause: 'إيقاف مؤقت', resume: 'متابعة',
+    repeatOn: 'تكرار مفعّل', repeatOff: 'تكرار متوقف',
+    speedTitle: 'شريط السرعة', speedSlow: '٠٫٢× بطيء جدًا', speedFast: '٣× سريع جدًا',
+    undo: 'تراجع', clear: 'مسح', hideModel: 'إخفاء النموذج', showModel: 'إظهار النموذج', check: 'تقييم',
+    colorAria: 'لون الحبر', swatchAria: 'لون', penAria: 'نوع القلم',
+    penQalam: 'قلم', penBrush: 'فرشاة', penPencil: 'رصاص', penMarker: 'ماركر',
+    thickTitle: 'سُمك القلم', thin: 'رفيع', thick: 'عريض',
+    drawFirst: 'ارسم الحرف أولًا ثم اضغط «تقييم».',
+    missOneDot: 'ناقصة نقطة', missDots: 'ناقص {n} نقط',
+    bodyMissing: 'جزء من جسم الحرف ناقص', extraStrokes: 'في خطوط خارجة عن شكل الحرف',
+    excellent: 'ممتاز، الحرف صحيح والنقط في مكانها — درجة كاملة.',
+    veryGood: 'جيد جدًا، الحرف قريب من الصحيح — جرّب مرة أخرى.',
+    reviewPrefix: 'راجع: ', listSep: '، ',
+  },
+
+  en: {
+    dir: 'ltr', label: 'English',
+    title: 'Khattiin — Learn to write Arabic letters in Naskh and Ruq\'ah',
+    desc: 'Khattiin: learn to write Arabic letters in Naskh and Ruq\'ah. Watch each letter drawn stroke by stroke, trace its shape with your finger, then write it yourself.',
+    back: 'Letters',
+    brandAria: 'Khattiin — home',
+    langAria: 'Language',
+    heroTitle: 'Learn to write Arabic letters',
+    heroSub: 'Watch each letter drawn stroke by stroke, trace its shape with your finger, then write it yourself on the board — in both Naskh and Ruq\'ah.',
+    step1: 'Watch', step2: 'Trace', step3: 'Write',
+    lettersTitle: 'The Arabic alphabet',
+    lettersNote: '28 letters',
+    footLine: 'Naskh and Ruq\'ah — separate and joined forms',
+    khattiinName: 'Khattiin platform (Naskh & Ruq\'ah)',
+    shahraynName: 'Shahrayn platform',
+    brandCta: 'Telegram channel',
+    cardAria: '{name} — channel on Telegram',
+    scriptAria: 'Script', naskh: 'Naskh', ruqah: 'Ruq\'ah',
+    formAria: 'Letter form', iso: 'Separate', con: 'Joined', formBoth: 'Separate and joined',
+    modesAria: 'Learning modes', modeWatch: 'Watch', modeTrace: 'Trace', modeWrite: 'Write',
+    letterSub: 'Letter: {form} — {script} script',
+    navAria: 'Letter navigation', prev: 'Previous', next: 'Next',
+    strokeN: 'Stroke {n}', strokeOfM: 'of {m}',
+    letterCardAria: '{name} — watch, trace and write',
+    strokesDone: 'All strokes done — {n} strokes',
+    letterDone: 'Letter complete — tap “Replay” to repeat',
+    replay: 'Replay', pause: 'Pause', resume: 'Resume',
+    repeatOn: 'Repeat on', repeatOff: 'Repeat off',
+    speedTitle: 'Speed', speedSlow: '0.2× very slow', speedFast: '3× very fast',
+    undo: 'Undo', clear: 'Clear', hideModel: 'Hide guide', showModel: 'Show guide', check: 'Check',
+    colorAria: 'Ink colour', swatchAria: 'Colour', penAria: 'Pen type',
+    penQalam: 'Pen', penBrush: 'Brush', penPencil: 'Pencil', penMarker: 'Marker',
+    thickTitle: 'Thickness', thin: 'Thin', thick: 'Thick',
+    drawFirst: 'Draw the letter first, then tap “Check”.',
+    missOneDot: 'one dot missing', missDots: '{n} dots missing',
+    bodyMissing: 'part of the letter is missing', extraStrokes: 'some strokes fall outside the letter',
+    excellent: 'Excellent — the letter is right and the dots are in place. Full marks.',
+    veryGood: 'Very good — the letter is nearly right. Try once more.',
+    reviewPrefix: 'Check: ', listSep: ', ',
+  },
+
+  es: {
+    dir: 'ltr', label: 'Español',
+    title: 'Khattiin — Aprende a escribir las letras árabes en nasj y ruq\'a',
+    desc: 'Khattiin: aprende a escribir las letras árabes en nasj y ruq\'a. Mira cómo se traza cada letra trazo a trazo, repasa su forma con el dedo y escríbela tú mismo.',
+    back: 'Letras',
+    brandAria: 'Khattiin — inicio',
+    langAria: 'Idioma',
+    heroTitle: 'Aprende a escribir las letras árabes',
+    heroSub: 'Mira cómo se escribe cada letra, trazo a trazo; repasa su forma con el dedo y luego escríbela tú mismo en la pizarra, en nasj y en ruq\'a.',
+    step1: 'Mira', step2: 'Repasa', step3: 'Escribe',
+    lettersTitle: 'El alfabeto árabe',
+    lettersNote: '28 letras',
+    footLine: 'Nasj y ruq\'a: formas aisladas y unidas',
+    khattiinName: 'Plataforma Khattiin (nasj y ruq\'a)',
+    shahraynName: 'Plataforma Shahrayn',
+    brandCta: 'Canal de Telegram',
+    cardAria: '{name} — canal en Telegram',
+    scriptAria: 'Tipo de escritura', naskh: 'Nasj', ruqah: 'Ruq\'a',
+    formAria: 'Forma de la letra', iso: 'Aislada', con: 'Unida', formBoth: 'Aislada y unida',
+    modesAria: 'Modos de aprendizaje', modeWatch: 'Mira', modeTrace: 'Repasa', modeWrite: 'Escribe',
+    letterSub: 'Letra: {form} — escritura {script}',
+    navAria: 'Navegación entre letras', prev: 'Anterior', next: 'Siguiente',
+    strokeN: 'Trazo {n}', strokeOfM: 'de {m}',
+    letterCardAria: '{name} — mira, repasa y escribe',
+    strokesDone: 'Todos los trazos hechos — {n}',
+    letterDone: 'Letra completa — toca «Repetir» para verla otra vez',
+    replay: 'Repetir', pause: 'Pausa', resume: 'Continuar',
+    repeatOn: 'Repetición activada', repeatOff: 'Repetición desactivada',
+    speedTitle: 'Velocidad', speedSlow: '0,2× muy lento', speedFast: '3× muy rápido',
+    undo: 'Deshacer', clear: 'Borrar', hideModel: 'Ocultar guía', showModel: 'Mostrar guía', check: 'Evaluar',
+    colorAria: 'Color de la tinta', swatchAria: 'Color', penAria: 'Tipo de pluma',
+    penQalam: 'Pluma', penBrush: 'Pincel', penPencil: 'Lápiz', penMarker: 'Rotulador',
+    thickTitle: 'Grosor', thin: 'Fino', thick: 'Grueso',
+    drawFirst: 'Dibuja la letra primero y luego toca «Evaluar».',
+    missOneDot: 'falta un punto', missDots: 'faltan {n} puntos',
+    bodyMissing: 'falta parte del cuerpo de la letra', extraStrokes: 'hay trazos fuera de la letra',
+    excellent: 'Excelente: la letra está bien y los puntos en su sitio. Nota completa.',
+    veryGood: 'Muy bien: la letra es casi correcta. Inténtalo otra vez.',
+    reviewPrefix: 'Revisa: ', listSep: ', ',
+  },
+};
+
+const LANGS = ['ar', 'en', 'es'];
+
+/* أول زيارة: لغة الهاتف إن كانت عربية أو إنجليزية أو إسبانية، وإلا العربية.
+   و?lang=en|es|ar تفرض اللغة (وتُحفظ كاختيار). */
+function detectLang() {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q && LANGS.includes(q)) return q;
+  let saved = null;
+  try { saved = localStorage.getItem('khattiin.lang'); } catch (e) {}
+  if (saved && LANGS.includes(saved)) return saved;
+  const list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'ar'];
+  for (const l of list) {
+    const base = String(l || '').toLowerCase().split('-')[0];
+    if (LANGS.includes(base)) return base;
+  }
+  return 'ar';
+}

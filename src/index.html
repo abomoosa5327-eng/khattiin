@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#24591C">
 <title>خطِّين — تعلّم كتابة الحروف العربية بالنسخ والرُّقعة</title>
-<meta name="description" content="خطِّين: تعلّم كتابة الحروف العربية بخطَّي النسخ والرُّقعة — شاهد الحرف يُكتب بترتيب ضرباته، تتبّع بيدك، ثم اكتب بنفسك.">
+<meta name="description" id="metaDesc" content="خطِّين: تعلّم كتابة الحروف العربية بخطَّي النسخ والرُّقعة — شاهد الحرف يُكتب بترتيب ضرباته، تتبّع بيدك، ثم اكتب بنفسك.">
 <link rel="icon" href="icon-512.png" type="image/png" sizes="256x256">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="خطِّين">
-<meta property="og:title" content="خطِّين — تعلّم كتابة الحروف العربية بالنسخ والرقعة">
-<meta property="og:description" content="شاهد الحرف يُكتب بترتيب ضرباته، تتبّع شكله بإصبعك، ثم اكتبه بنفسك.">
+<meta property="og:title" id="ogTitle" content="خطِّين — تعلّم كتابة الحروف العربية بالنسخ والرقعة">
+<meta property="og:description" id="ogDesc" content="شاهد الحرف يُكتب بترتيب ضرباته، تتبّع شكله بإصبعك، ثم اكتبه بنفسك.">
 <meta property="og:image" content="share.jpg">
 <meta property="og:image:width" content="733">
 <meta property="og:image:height" content="1280">
@@ -23,14 +23,27 @@
 <body>
 
 <header class="topbar" id="topbar">
-  <button class="backbtn" id="backBtn" type="button" aria-label="العودة إلى الحروف" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span>الحروف</span>
-  </button>
-  <a class="brand" href="#home" aria-label="خطِّين — الصفحة الرئيسية">
+  <div class="langwrap" id="langWrap">
+    <button class="langbtn" id="langBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="اللغة" data-i18n-aria="langAria">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.2 12h17.6M12 3c2.6 2.6 3.9 5.7 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.7-3.9-9S9.4 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+      <span id="langLabel">العربية</span>
+      <svg class="lang-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="langmenu" id="langMenu" role="menu" hidden>
+      <button class="langopt" type="button" role="menuitemradio" data-lang="ar" lang="ar">العربية</button>
+      <button class="langopt" type="button" role="menuitemradio" data-lang="en" lang="en">English</button>
+      <button class="langopt" type="button" role="menuitemradio" data-lang="es" lang="es">Español</button>
+    </div>
+  </div>
+
+  <a class="brand" href="#home" aria-label="خطِّين — الصفحة الرئيسية" data-i18n-aria="brandAria">
     <img class="brand-logo" src="logo.png" alt="خطِّين — النسخ والرُّقعة" width="480" height="342">
   </a>
-  <div class="topbar-side" id="topbarSide"></div>
+
+  <button class="backbtn" id="backBtn" type="button" aria-label="العودة إلى الحروف" data-i18n-aria="back" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span data-i18n="back">الحروف</span>
+  </button>
 </header>
 
 <main id="main">
@@ -38,36 +51,44 @@
   <!-- ============ الصفحة الرئيسية ============ -->
   <section id="view-home" class="view">
     <div class="hero">
-      <h1 class="hero-title">تعلّم كتابة الحروف العربية</h1>
-      <p class="hero-sub">شاهد الحرف يُكتب بترتيب ضرباته، ثم تتبّع شكله بإصبعك، ثم اكتبه بنفسك على السبورة — بخطَّي النسخ والرُّقعة.</p>
+      <h1 class="hero-title" data-i18n="heroTitle">تعلّم كتابة الحروف العربية</h1>
+      <p class="hero-sub" data-i18n="heroSub">شاهد الحرف يُكتب بترتيب ضرباته، ثم تتبّع شكله بإصبعك، ثم اكتبه بنفسك على السبورة — بخطَّي النسخ والرُّقعة.</p>
       <ol class="steps">
-        <li><span class="step-n">١</span><span>شاهد</span></li>
-        <li><span class="step-n">٢</span><span>تتبّع</span></li>
-        <li><span class="step-n">٣</span><span>اكتب بنفسك</span></li>
+        <li><span class="step-n">١</span><span data-i18n="step1">شاهد</span></li>
+        <li><span class="step-n">٢</span><span data-i18n="step2">تتبّع</span></li>
+        <li><span class="step-n">٣</span><span data-i18n="step3">اكتب بنفسك</span></li>
       </ol>
     </div>
 
     <div class="grid-head">
-      <h2 class="section-title">حروف الهجاء</h2>
-      <span class="section-note">٢٨ حرفًا</span>
+      <h2 class="section-title" data-i18n="lettersTitle">حروف الهجاء</h2>
+      <span class="section-note" data-i18n="lettersNote">٢٨ حرفًا</span>
     </div>
     <div class="letters" id="lettersGrid"></div>
 
     <div class="footer-brands">
-      <a class="fbrand" href="https://t.me/kaatayn" target="_blank" rel="noopener">
-        <img src="logo.png" alt="منصة خطين" width="480" height="342">
-        <b>منصة خطين (النسخ والرقعة)</b>
-        <span>https://t.me/kaatayn</span>
+      <a class="fbrand" id="fbrandKhattiin" href="https://t.me/kaatayn" target="_blank" rel="noopener">
+        <span class="fbrand-plate"><img src="logo.png" alt="خطِّين" width="480" height="342"></span>
+        <b data-i18n="khattiinName">منصة خطِّين (النسخ والرُّقعة)</b>
+        <span class="fbrand-cta">
+          <svg class="tg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.04 15.51l-.37 5.2c.53 0 .76-.23 1.03-.5l2.48-2.37 5.14 3.77c.94.52 1.61.25 1.86-.87l3.37-15.78c.3-1.4-.51-1.95-1.44-1.6L1.13 9.7c-1.36.53-1.34 1.29-.23 1.63l4.94 1.54L17.4 6.2c.54-.36 1.04-.16.63.2z"/></svg>
+          <span data-i18n="brandCta">القناة على تليجرام</span>
+          <svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16L16 8M9 8h7v7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
       </a>
-      <a class="fbrand" href="https://t.me/shahrayyn" target="_blank" rel="noopener">
-        <img src="shahrayn.png" alt="منصة شهرين" width="320" height="320">
-        <b>منصة شهرين</b>
-        <span>https://t.me/shahrayyn</span>
+      <a class="fbrand" id="fbrandShahrayn" href="https://t.me/shahrayyn" target="_blank" rel="noopener">
+        <span class="fbrand-plate"><img src="shahrayn.png" alt="شهرين" width="320" height="320"></span>
+        <b data-i18n="shahraynName">منصة شهرين</b>
+        <span class="fbrand-cta">
+          <svg class="tg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.04 15.51l-.37 5.2c.53 0 .76-.23 1.03-.5l2.48-2.37 5.14 3.77c.94.52 1.61.25 1.86-.87l3.37-15.78c.3-1.4-.51-1.95-1.44-1.6L1.13 9.7c-1.36.53-1.34 1.29-.23 1.63l4.94 1.54L17.4 6.2c.54-.36 1.04-.16.63.2z"/></svg>
+          <span data-i18n="brandCta">القناة على تليجرام</span>
+          <svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16L16 8M9 8h7v7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
       </a>
     </div>
 
     <footer class="foot">
-      <p>خطُّ النسخ والرُّقعة — منفصل ومتصل</p>
+      <p data-i18n="footLine">خطُّ النسخ والرُّقعة — منفصل ومتصل</p>
     </footer>
   </section>
 
@@ -76,25 +97,25 @@
     <div class="letter-head">
       <div class="letter-title-wrap">
         <h1 class="letter-title" id="letterTitle">الباء</h1>
-        <p class="letter-sub">حرف <span id="letterForm">منفصل</span> — خط <span id="letterScript">النسخ</span></p>
+        <p class="letter-sub" id="letterSub">حرف <span id="letterForm">منفصل</span> — خط <span id="letterScript">النسخ</span></p>
       </div>
       <div class="letter-chip" id="letterChip" aria-hidden="true">ب</div>
     </div>
 
-    <div class="scriptswitch" id="scriptSwitch" role="group" aria-label="نوع الخط">
-      <button class="sbtn is-on" type="button" data-script="naskh">النسخ</button>
-      <button class="sbtn" type="button" data-script="ruq">الرُّقعة</button>
+    <div class="scriptswitch" id="scriptSwitch" role="group" aria-label="نوع الخط" data-i18n-aria="scriptAria">
+      <button class="sbtn is-on" type="button" data-script="naskh" data-i18n="naskh">النسخ</button>
+      <button class="sbtn" type="button" data-script="ruq" data-i18n="ruqah">الرُّقعة</button>
     </div>
 
-    <div class="formswitch" id="formSwitch" role="group" aria-label="شكل الحرف">
-      <button class="fbtn is-on" type="button" data-form="iso">منفصل</button>
-      <button class="fbtn" type="button" data-form="con">متصل</button>
+    <div class="formswitch" id="formSwitch" role="group" aria-label="شكل الحرف" data-i18n-aria="formAria">
+      <button class="fbtn is-on" type="button" data-form="iso" data-i18n="iso">منفصل</button>
+      <button class="fbtn" type="button" data-form="con" data-i18n="con">متصل</button>
     </div>
 
-    <div class="tabs" role="tablist" aria-label="أوضاع التعلّم">
-      <button class="tab is-on" role="tab" aria-selected="true" data-mode="watch" type="button"><span class="tab-n">١</span>شاهد</button>
-      <button class="tab" role="tab" aria-selected="false" data-mode="trace" type="button"><span class="tab-n">٢</span>تتبّع</button>
-      <button class="tab" role="tab" aria-selected="false" data-mode="write" type="button"><span class="tab-n">٣</span>اكتب بنفسي</button>
+    <div class="tabs" role="tablist" aria-label="أوضاع التعلّم" data-i18n-aria="modesAria">
+      <button class="tab is-on" role="tab" aria-selected="true" data-mode="watch" type="button"><span class="tab-n">١</span><span data-i18n="modeWatch">شاهد</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-mode="trace" type="button"><span class="tab-n">٢</span><span data-i18n="modeTrace">تتبّع</span></button>
+      <button class="tab" role="tab" aria-selected="false" data-mode="write" type="button"><span class="tab-n">٣</span><span data-i18n="modeWrite">اكتب بنفسي</span></button>
     </div>
 
     <div class="work">
@@ -128,7 +149,7 @@
       <span class="score-txt" id="scoreTxt"></span>
     </div>
 
-    <nav class="letternav" aria-label="التنقل بين الحروف">
+    <nav class="letternav" aria-label="التنقل بين الحروف" data-i18n-aria="navAria">
       <button class="navbtn" id="prevLetter" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span id="prevName">السابق</span>
@@ -144,6 +165,7 @@
 
 </main>
 
+<script src="i18n.js"></script>
 <script src="letters.js"></script>
 <script src="app.js"></script>
 </body>
