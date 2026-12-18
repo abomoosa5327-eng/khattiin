@@ -151,28 +151,32 @@ function tapGraph(ctx, dest, when, vol) {
   s.start(when || 0);
 }
 
-/* صوت النقطة: طرقة جافة قصيرة (نبضة منخفضة + ترانزيانت خافت) — مختلفة عن حفيف الطباشير */
+/* صوت النقطة: طرقة جافة قصيرة (نبضة منخفضة + ترانزيانت خافت) — مختلفة عن حفيف الطباشير
+   المخازن تُبنى مرة واحدة لكل سياق وتُعاد، فأي نقطة تُقرع فورًا بلا إنشاء متكرر */
 function dotGraph(ctx, dest, when, vol) {
   const t0 = when || 0;
-  const v = vol === undefined ? 0.9 : vol;
-  const len = Math.floor(ctx.sampleRate * 0.1);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) {
-    const t = i / len;
-    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 6);
+  const v = vol === undefined ? 0.55 : vol;
+  if (!ctx.__dotBuf) {
+    const len = Math.floor(ctx.sampleRate * 0.1);
+    const body = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = body.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 6);
+    }
+    const clen = Math.max(1, Math.floor(ctx.sampleRate * 0.013));
+    const click = ctx.createBuffer(1, clen, ctx.sampleRate);
+    const cd = click.getChannelData(0);
+    for (let i = 0; i < clen; i++) { const t = i / clen; cd[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2); }
+    ctx.__dotBuf = { body, click };
   }
-  const s = ctx.createBufferSource(); s.buffer = buf;
+  const s = ctx.createBufferSource(); s.buffer = ctx.__dotBuf.body;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = 0.7;
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 430; bp.Q.value = 1.1;
   const g = ctx.createGain(); g.gain.value = v;
   s.connect(lp); lp.connect(bp); bp.connect(g); g.connect(dest);
   s.start(t0);
-  const clen = Math.max(1, Math.floor(ctx.sampleRate * 0.013));
-  const cl = ctx.createBuffer(1, clen, ctx.sampleRate);
-  const cd = cl.getChannelData(0);
-  for (let i = 0; i < clen; i++) { const t = i / clen; cd[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2); }
-  const cs = ctx.createBufferSource(); cs.buffer = cl;
+  const cs = ctx.createBufferSource(); cs.buffer = ctx.__dotBuf.click;
   const chp = ctx.createBiquadFilter(); chp.type = 'bandpass'; chp.frequency.value = 1700; chp.Q.value = 1.3;
   const cg = ctx.createGain(); cg.gain.value = v * 0.5;
   cs.connect(chp); chp.connect(cg); cg.connect(dest);
@@ -575,27 +579,38 @@ class Player {
     if (!this.playing) return;
     const dt = Math.min(64, now - this.last);
     this.last = now;
+    const prev = this.vt;
     this.vt += dt * state.speed;
     if (this.vt >= this.total) { this.done(); return; }
     this.apply(this.vt);
-    this.sound(dt);
+    this.sound(prev, dt);
     this.raf = requestAnimationFrame(t => this.tick(t));
   }
-  /* صوت العرض التلقائي في «شاهد»: حفيف مع الضربة، وطرقة عند كل نقطة */
-  sound(dt) {
+  /* صوت العرض التلقائي في «شاهد»: حفيف مع الضربة، وطرقة عند كل نقطة — كل مرة، بلا استثناء */
+  sound(prev, dt) {
     if (state.mode !== 'watch' || !chalk.on || !chalk.unlocked) return;
-    const s = this.segs.find(x => this.vt >= x.start && this.vt <= x.start + x.dur);
-    if (!s) { chalk.stop(); return; }
-    if (s.isDot) {
-      if (!this.dotsPlayed[s.idx]) { this.dotsPlayed[s.idx] = 1; chalk.stop(); chalk.dotTick(); }
-      return;
+    let dotNow = false;
+    for (const s of this.segs) {
+      if (!s.isDot || this.dotsPlayed[s.idx]) continue;
+      /* أي نقطة وقعت بين الإطار السابق وهذا الإطار — حتى لو تجاوزتها قفزة كبيرة */
+      if (this.vt >= s.start && prev < s.start + s.dur) {
+        this.dotsPlayed[s.idx] = 1;
+        dotNow = true;
+        chalk.dotTick();
+      }
     }
-    chalk.start();
-    chalk.level(clamp((dt / 26) * state.speed, 0, 1));
+    if (dotNow) chalk.stop();
+    const line = this.segs.find(x => !x.isDot && this.vt >= x.start && this.vt <= x.start + x.dur);
+    if (line) {
+      chalk.start();
+      chalk.level(clamp((dt / 26) * state.speed, 0, 1));
+    } else if (!dotNow) {
+      chalk.stop();
+    }
   }
   play() {
     if (this.playing) return;
-    if (this.vt >= this.total) { this.vt = 0; }
+    if (this.vt >= this.total) { this.vt = 0; this.dotsPlayed = {}; }
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
     this.playing = true;
@@ -628,6 +643,7 @@ class Player {
       this.loopT = setTimeout(() => {
         if (!state.repeat || state.mode !== 'watch') return;
         this.vt = 0;
+        this.dotsPlayed = {};
         this.play();
       }, 900);
     }
@@ -959,6 +975,7 @@ function applyLang(lang, save) {
   $$('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   const lab = $('#langLabel'); if (lab) lab.textContent = d.label;
   renderSound();
+  renderTheme();
   $$('.langopt').forEach(b => {
     const on = b.dataset.lang === LANG;
     b.classList.toggle('is-on', on);
@@ -1219,6 +1236,30 @@ $('#sndBtn').onclick = () => {
 /* أول تفاعل يفتح الصوت — لا تشغيل تلقائي قبله */
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
   window.addEventListener(ev, () => chalk.unlock(), { capture: true, once: true, passive: true }));
+
+/* ============ الوضع الليلي ============ */
+let THEME = (function () {
+  try { const s = localStorage.getItem('khattiin.theme'); if (s === 'dark' || s === 'light') return s; } catch (e) {}
+  return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+})();
+function renderTheme() {
+  const b = $('#themeBtn');
+  if (!b) return;
+  const dark = THEME === 'dark';
+  b.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  b.setAttribute('aria-label', t(dark ? 'themeDarkAria' : 'themeLightAria'));
+  b.title = t(dark ? 'themeDarkAria' : 'themeLightAria');
+}
+function applyTheme(th, save) {
+  THEME = th === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', THEME);
+  if (save !== false) { try { localStorage.setItem('khattiin.theme', THEME); } catch (e) {} }
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', THEME === 'dark' ? '#12180F' : '#24591C');
+  renderTheme();
+}
+if ($('#themeBtn')) $('#themeBtn').onclick = () => { applyTheme(THEME === 'dark' ? 'light' : 'dark'); chalk.tap(); };
+applyTheme(THEME, false);
 
 /* نقرة خفيفة لكل زر إجراء في الموقع — نفس زر الكتم يشملها، ولا صوت قبل أول تفاعل */
 document.addEventListener('click', (e) => {

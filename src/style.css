@@ -51,8 +51,8 @@ body{
   display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;
   direction:ltr;
   padding:9px clamp(12px,4vw,26px);
-  background:rgba(251,243,223,.9);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  background:var(--paper);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
   border-bottom:1px solid var(--paper-edge);
 }
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
@@ -279,8 +279,10 @@ html[dir="ltr"] .topbar>*{direction:ltr}
   position:relative;width:100%;aspect-ratio:1/1;
   background:#FFFFFF;border:1px solid var(--paper-edge);border-radius:var(--radius);
   box-shadow:0 14px 34px rgba(11,58,108,.09), inset 0 0 0 7px #FFFDF7;
-  overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;
+  overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;
 }
+/* السحب فوق اللوحة يمرّر الصفحة في «شاهد»؛ وفي «تتبّع/اكتب» اللوحة للرسم فقط */
+.board.mode-trace,.board.mode-write{touch-action:none}
 .glyph-layer,.board canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .board canvas{touch-action:none}
 .guide{stroke:#E4D9BC;stroke-width:.55;stroke-dasharray:2.4 2.4;opacity:.9}
@@ -315,6 +317,7 @@ html[dir="ltr"] .topbar>*{direction:ltr}
 .strokeinfo{
   margin:9px auto 0;text-align:center;font-family:var(--f-ui);font-size:13px;
   color:var(--ink-soft);font-weight:500;
+  height:20px;line-height:20px;min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .strokeinfo b{color:var(--green);font-weight:700}
 .speedbar{
@@ -613,3 +616,91 @@ html[dir="ltr"] .speedbar input[type=range]{background:linear-gradient(to right,
 html[dir="ltr"] .thickbar input[type=range]{background:linear-gradient(to right,#DCE9F2,#0B3A6C)}
 html[dir="ltr"] .hero-title,html[dir="ltr"] .section-title{letter-spacing:-.2px}
 html[dir="ltr"] .letter-title{letter-spacing:-.2px}
+
+/* ===== أهداف لمس مريحة على الموبايل (فحص ١٨ ديسمبر) ===== */
+@media (max-width:899px){
+  .langbtn{min-height:40px}
+  .sndbtn{min-width:40px;min-height:40px}
+  .is-letter .backbtn{width:40px;height:40px}
+  .sbtn,.fbtn{min-height:40px;display:inline-flex;align-items:center;justify-content:center}
+  .tab{min-height:40px}
+  .ctrl{min-height:40px}
+  .letternav .navbtn{min-height:42px}
+  .pen-btn{min-height:46px}
+  .palette .sw{width:100%;height:auto;aspect-ratio:1/1;min-width:26px;min-height:26px}
+  .thickbar input[type=range]{height:26px}
+}
+
+/* ===== ثبات التخطيط: لا اهتزاز ولا قفز بين الضربات ===== */
+#view-letter .strokeinfo{height:20px;line-height:20px;min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctrl span,.sbtn,.fbtn,.tab span{white-space:nowrap}
+#view-letter .controls .ctrl{min-height:40px}
+@media (max-width:899px){
+  #view-letter .letter-head,#view-letter .scriptswitch,#view-letter .formswitch,#view-letter .tabs{position:relative;z-index:1}
+}
+
+/* ===== الوضع الليلي (نفس الهوية، لوحة ألوان داكنة) ===== */
+html[data-theme="dark"]{
+  --paper:#12180F;
+  --paper-edge:#2F3A2A;
+  --card:#1A2317;
+  --ink:#EDF3E6;
+  --ink-soft:#B3C2AB;
+  --navy:#D6EBCB;
+  --brand-gold:#E0BE66;
+  --gold:#E0BE66;
+  --green:#9BD987;
+  --green-deep:#2F6B24;
+  --shadow:0 10px 28px rgba(0,0,0,.5);
+  --shadow-soft:0 4px 14px rgba(0,0,0,.42);
+}
+html[data-theme="dark"] body{
+  background:radial-gradient(900px 420px at 50% -8%, #1D2A19 0%, rgba(29,42,25,0) 62%), var(--paper);
+}
+html[data-theme="dark"] .topbar{background:var(--paper);border-bottom-color:var(--paper-edge)}
+html[data-theme="dark"] .langopt.is-on,
+html[data-theme="dark"] .fbtn.is-on,
+html[data-theme="dark"] .seg button.is-on,
+html[data-theme="dark"] .pen-btn.is-on,
+html[data-theme="dark"] .sz.is-on{background:#33452C;color:var(--ink)}
+html[data-theme="dark"] .ctrl.is-on{background:#2C3A25;border-color:var(--brand-gold)}
+html[data-theme="dark"] .brand-logo{background:#F4EFDF}
+html[data-theme="dark"] .fbrand-plate img{background:#F4EFDF}
+html[data-theme="dark"] .speedbar input[type=range]{background:linear-gradient(to left,#2A3A2A,#9BD987)}
+html[data-theme="dark"] .thickbar input[type=range]{background:linear-gradient(to left,#2A3340,#8FB8E8)}
+html[dir="ltr"][data-theme="dark"] .speedbar input[type=range]{background:linear-gradient(to right,#2A3A2A,#9BD987)}
+html[dir="ltr"][data-theme="dark"] .thickbar input[type=range]{background:linear-gradient(to right,#2A3340,#8FB8E8)}
+/* اللوحة تفضل ورقًا فاتحًا في الوضعين: الحبر داكن بطبيعته، فالتباين عليه أعلى ما يمكن */
+html[data-theme="dark"] .board{
+  background:#EFE9D6;border-color:#3B4834;
+  box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 0 7px #F7F2E2;
+}
+html[data-theme="dark"] #ghostGroup .ghostdot{fill:#24591C}
+html[data-theme="dark"] .board.mode-trace #ghostGroup{opacity:.26}
+html[data-theme="dark"] .themebtn .th-moon{display:none}
+html[data-theme="dark"] .themebtn .th-sun{display:block}
+html:not([data-theme="dark"]) .themebtn .th-sun{display:none}
+.themebtn .th-sun,.themebtn .th-moon{width:19px;height:19px}
+
+/* ===== منع تداخل الشريط العلوي على العروض الضيقة ===== */
+.topbar>*{min-width:0}
+.brand-logo{max-width:112px;object-fit:contain}
+@media (max-width:600px){
+  .topbar{grid-template-columns:1fr auto}
+  .topbar .brand{display:none}
+}
+
+/* الوضع الليلي: النصوص التي كانت تستخدم الأخضر الغامق كنص تصبح فاتحة */
+html[data-theme="dark"] .steps li,
+html[data-theme="dark"] .lcard .gl,
+html[data-theme="dark"] .tab:not(.is-on),
+html[data-theme="dark"] .tab:not(.is-on) .tab-n,
+html[data-theme="dark"] .letter-chip,
+html[data-theme="dark"] .fbtn:not(.is-on),
+html[data-theme="dark"] .sbtn:not(.is-on){color:#CFE9C2}
+html[data-theme="dark"] .tab:not(.is-on) .tab-n{background:#2C3A25}
+html[data-theme="dark"] .sbtn.is-on,
+html[data-theme="dark"] .fbtn.is-on{color:#173B10}
+html[data-theme="dark"] .tab.is-on{color:#F4FBEF}
+html[data-theme="dark"] .tab.is-on .tab-n{color:#173B10}
+html[data-theme="dark"] .fbtn.is-on{background:var(--gold);color:#173B10}
