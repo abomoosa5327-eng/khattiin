@@ -236,7 +236,7 @@ function buildGhost(letter) {
     for (const [x, y, r] of st) {
       const c = document.createElementNS(SVG_NS, 'circle');
       c.setAttribute('cx', x); c.setAttribute('cy', y);
-      c.setAttribute('r', Math.max(0.9, st.length === 1 ? r * 0.82 : r));
+      c.setAttribute('r', Math.max(0.9, st.length === 1 ? r * 0.68 : r));
       c.setAttribute('class', 'ghostdot');
       g.appendChild(c);
     }
@@ -440,7 +440,7 @@ function buildModel(letter) {
   for (const st of (srcD.dabs || [])) {
     for (const [x, y, r] of st) {
       ctx.beginPath();
-      ctx.arc((50 + k * (x - 50)) * sc, (50 + k * (y - 50)) * sc, Math.max(0.9, (st.length === 1 ? r * 0.82 : r) * k * sc), 0, 6.2832);
+      ctx.arc((50 + k * (x - 50)) * sc, (50 + k * (y - 50)) * sc, Math.max(0.9, (st.length === 1 ? r * 0.68 : r) * k * sc), 0, 6.2832);
       ctx.fill();
     }
   }
