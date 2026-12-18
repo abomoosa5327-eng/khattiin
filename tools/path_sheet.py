@@ -34,8 +34,11 @@ for i, L in enumerate(letters):
         fs, x, y = L['con']['fs'], L['con']['x'], L['con']['y']
         dabs = L['con']['dabs']
     k = TILE / 100.0
-    f = ImageFont.truetype(FONT_FILE, max(6, int(round(fs * k))))
-    d.text((cx + x * k, cy + y * k), text, font=f, anchor='ms', fill=(214, 208, 196, 255))
+    # الحرف نفسه من بيانات السبورة (لا من شكل الخط) حتى تُرى النقط كما ستُرسم
+    for st in dabs:
+        for px, py, pr in st:
+            rr = max(1.0, pr) * k
+            d.ellipse([cx + px * k - rr, cy + py * k - rr, cx + px * k + rr, cy + py * k + rr], fill=(214, 208, 196, 255))
     total = sum(len(s) for s in dabs) or 1
     n = 0
     for si, stroke in enumerate(dabs):

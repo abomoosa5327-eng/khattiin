@@ -449,3 +449,19 @@ html,body{overflow-x:hidden}
 @media (min-width:900px){
   #view-letter .board{max-height:100%}
 }
+
+/* ===== عمود جانبي للأدوات والتنقل ===== */
+#view-letter .sidebar{flex:0 0 auto;display:flex;flex-direction:column;gap:6px}
+@media (min-width:1024px){
+  #view-letter .work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:22px;align-items:center}
+  #view-letter .stage-wrap{grid-column:1;min-width:0;align-items:center}
+  #view-letter .sidebar{grid-column:2;min-width:0;max-width:340px;justify-content:center;gap:12px}
+  #view-letter .palette{flex-wrap:wrap;justify-content:center}
+  #view-letter .stage{width:100%;height:auto;max-height:100%}
+  #view-letter .board{width:100%;height:auto;max-width:min(100%, calc(100dvh - 290px));max-height:calc(100dvh - 290px)}
+  #view-letter .controls{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+  #view-letter .controls .palette{justify-content:center}
+  #view-letter .controls .pens{justify-content:center}
+  #view-letter .letternav{margin-top:0}
+  #view-letter .board{max-height:calc(100dvh - 190px)}
+}
