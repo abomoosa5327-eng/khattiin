@@ -1,3 +1,4 @@
+window.onerror = function(m){ document.title = 'JSERR ' + m; };
 'use strict';
 
 /* ============ أدوات عامة ============ */
@@ -477,7 +478,12 @@ function buildModel(letter) {
   const big = comps.length ? comps[0].length : 0;
   for (const px of comps) {
     if (px.length > 0.22 * big) { for (const i of px) body[i] = 1; }
-    else dots.push(px);
+    else {
+      let sx = 0, sy = 0;
+      for (const i of px) { sx += i % N; sy += (i / N) | 0; }
+      px.cx = sx / px.length; px.cy = sy / px.length;
+      dots.push(px);
+    }
   }
   // توسيع النموذج خليتين
   const dil = new Uint8Array(N * N);
@@ -490,7 +496,28 @@ function buildModel(letter) {
       dil[yy * N + xx] = 1;
     }
   }
-  model = { N, grid, dil, count, body, dots };
+  // خط الأساس: أثر «مثالي» على نفس مراكز الضربات بسُمك القلم الافتراضي،
+  // فنسبة التغطية والدقة تُقاس عليه — الحرف الصحيح بنقطه يستحق ١٠٠٪ دائمًا.
+  const boardW = (canvas.getBoundingClientRect().width) || 390;
+  const rad0 = state.size * N / (2 * boardW) + 1.2;
+  const base = new Uint8Array(N * N);
+  for (const st of (srcD.dabs || [])) {
+    for (const [x, y] of st) {
+      const cx = (50 + k * (x - 50)) * sc, cy = (50 + k * (y - 50)) * sc;
+      const x0 = Math.max(0, Math.floor(cx - rad0)), x1 = Math.min(N - 1, Math.ceil(cx + rad0));
+      const y0 = Math.max(0, Math.floor(cy - rad0)), y1 = Math.min(N - 1, Math.ceil(cy + rad0));
+      for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
+        if (Math.hypot(xx + 0.5 - cx, yy + 0.5 - cy) <= rad0) base[yy * N + xx] = 1;
+      }
+    }
+  }
+  let bHit = 0, bDrawn = 0, bIn = 0;
+  for (let i = 0; i < N * N; i++) { if (base[i]) { bDrawn++; if (body[i]) bHit++; if (dil[i]) bIn++; } }
+  let bodyTotal = 0;
+  for (let i = 0; i < N * N; i++) if (body[i]) bodyTotal++;
+  const baseCover = bodyTotal ? bHit / bodyTotal : 0;
+  const basePrec = bDrawn ? bIn / bDrawn : 0;
+  model = { N, grid, dil, count, body, dots, baseCover, basePrec };
 }
 
 function evaluate() {
@@ -526,24 +553,37 @@ function evaluate() {
   // ٣) النقط: كل نقطة لازم يكون عليها حبر
   let dotsOk = 0;
   for (const d of dots) {
+    // النقطة تُحتسب إن وقع حبر المتعلّم على مركزها (أو ١٥٪ من مساحتها)
     let hit = 0;
     for (const i of d) if (drawn[i]) hit++;
-    if (hit / d.length >= 0.30) dotsOk++;
+    const near = (() => {
+      const cx = Math.round(d.cx), cy = Math.round(d.cy);
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const yy = cy + dy, xx = cx + dx;
+        if (yy < 0 || xx < 0 || yy >= N || xx >= N) continue;
+        if (drawn[yy * N + xx]) return true;
+      }
+      return false;
+    })();
+    if (near || hit / d.length >= 0.15) dotsOk++;
   }
   const dotsMissed = dots.length - dotsOk;
 
-  const bodyPen = clamp((0.85 - cover) / 0.85, 0, 1) * 40;
-  const precPen = clamp((0.72 - prec) / 0.72, 0, 1) * 28;
-  const dotPen = Math.min(32, dotsMissed * 12);
-  const score = Math.round(clamp(100 - bodyPen - precPen - dotPen, 0, 100));
+  const { baseCover, basePrec } = model;
+  const cov = baseCover > 0 ? clamp(cover / baseCover, 0, 1) : clamp(cover, 0, 1);
+  const prc = basePrec > 0 ? clamp(prec / basePrec, 0, 1) : clamp(prec, 0, 1);
+  const dotsOkR = dots.length ? dotsOk / dots.length : 1;
+  const score = Math.round(clamp(100 * (0.55 * cov + 0.30 * prc + 0.15 * dotsOkR), 0, 100));
+  const bodyPen = (1 - cov) * 55;
+  const precPen = (1 - prc) * 30;
 
   let msg;
   const parts = [];
   if (dotsMissed > 0) parts.push(dotsMissed === 1 ? 'ناقصة نقطة' : `ناقص ${arNum(dotsMissed)} نقط`);
-  if (bodyPen > 16) parts.push('جزء من جسم الحرف ناقص');
-  if (precPen > 14) parts.push('في خطوط خارجة عن شكل الحرف');
+  if (bodyPen > 12) parts.push('جزء من جسم الحرف ناقص');
+  if (precPen > 12) parts.push('في خطوط خارجة عن شكل الحرف');
   if (!parts.length) {
-    msg = score >= 85 ? 'ممتاز، الحرف صحيح والنقط في مكانها.'
+    msg = score >= 95 ? 'ممتاز، الحرف صحيح والنقط في مكانها — درجة كاملة.'
       : 'جيد جدًا، الحرف قريب من الصحيح — جرّب مرة أخرى.';
   } else {
     msg = 'راجع: ' + parts.join('، ') + '.';
@@ -749,7 +789,8 @@ function openLetter(i) {
   }
   window.scrollTo(0, 0);
   buildModel(L);
-  if (new URLSearchParams(location.search).get('demo') === '1') demoFill(L);
+  if (qs.get('demo') === '1') demoFill(L);
+  if (qs.get('selftest') === '1') { try { selfTest(); } catch (e) { const p2 = document.createElement('pre'); p2.id='selftestout'; p2.textContent='SELFTESTERR ' + (e && e.message); document.body.appendChild(p2); } }
 }
 
 function demoFill(L) {
@@ -761,13 +802,42 @@ function demoFill(L) {
     const pts = st.map(p => [(50 + k * (p[0] - 50)) * 10, (50 + k * (p[1] - 50)) * 10]);
     ink.strokes.push({
       color: state.color,
-      w: Math.max(6, st[0][2] * 2 * k * 10),
+      w: state.size * 1000 / ((canvas.getBoundingClientRect().width) || 390),
       pen: 'qalam',
       points: pts.length === 1 ? [pts[0], pts[0]] : pts,
     });
   }
   ink.redraw();
   evaluate();
+}
+
+function selfTest() {
+  const out = [];
+  const saveS = state.script, saveF = state.form, saveM = state.mode;
+  state.mode = 'write';
+  for (const sc of ['naskh', 'ruq']) {
+    for (const f of ['iso', 'con']) {
+      state.script = sc; state.form = f;
+      for (const L of LETTERS) {
+        buildModel(L);
+        ink.clear();
+        const src = scriptSrc(L), k = f === 'con' ? 0.86 : 0.58;
+        for (const st of (src.dabs || [])) {
+          const pts = st.map(p => [(50 + k * (p[0] - 50)) * 10, (50 + k * (p[1] - 50)) * 10]);
+          ink.strokes.push({ color: '#000', w: state.size * 1000 / ((canvas.getBoundingClientRect().width) || 390), pen: 'qalam',
+                             points: pts.length === 1 ? [pts[0], pts[0]] : pts });
+        }
+        evaluate();
+        out.push(sc + '/' + f + '/' + L.id + '=' + scoreNum.textContent);
+      }
+    }
+  }
+  state.script = saveS; state.form = saveF; state.mode = saveM;
+  const pre = document.createElement('pre');
+  pre.id = 'selftestout';
+  pre.textContent = out.map(x => x.split('/').slice(0, 2).join('/') + ' ' + x.split('/')[2]).join('\n');
+  pre.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;color:#000;font:12px monospace;white-space:pre;padding:8px;overflow:auto';
+  document.body.appendChild(pre);
 }
 
 function showHome() {
@@ -844,4 +914,15 @@ if (document.fonts && document.fonts.load) {
   ]).then(() => { route(); if (!viewLetter.hidden) { buildModel(currentLetter()); } }).catch(route);
 } else {
   route();
+}
+
+/* اختبار آلي للتقييم: يُشغَّل مباشرة عند ?selftest=1 */
+if (new URLSearchParams(location.search).get('selftest') === '1') {
+  setTimeout(() => {
+    try { selfTest(); }
+    catch (e) {
+      const p = document.createElement('pre'); p.id = 'selftestout';
+      p.textContent = 'SELFTESTERR ' + (e && e.message); document.body.appendChild(p);
+    }
+  }, 30);
 }
