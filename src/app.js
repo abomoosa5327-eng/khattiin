@@ -713,6 +713,7 @@ function openLetter(i) {
   if (bg) bg.setAttribute('transform', state.form === 'con'
     ? 'translate(50,50) scale(0.86) translate(-50,-50)'
     : 'translate(50,50) scale(0.58) translate(-50,-50)');
+  buildGhost(L);
   for (const el of [glyphInk, glyphGhost, clipText]) {
     el.textContent = spec.text;
     el.style.fontSize = spec.fontSize.toFixed(2) + 'px';
