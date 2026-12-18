@@ -110,7 +110,9 @@ def poly_sample(pts, step):
 
 
 START_MODE = {
-    'alif': 'top', 'kaf': 'top', 'lam': 'top', 'tah': 'top', 'zah': 'top',
+    'alif': 'top', 'kaf': 'top', 'lam': 'top',
+    'tah': 'righttop', 'zah': 'righttop', 'sad': 'righttop', 'dad': 'righttop',
+    'qaf': 'righttop', 'hah2': 'righttop',
     'ba': 'right', 'ta': 'right', 'tha': 'right', 'noon': 'right', 'ya': 'right',
     'seen': 'right', 'sheen': 'right',
 }
@@ -152,6 +154,11 @@ def _bfs_path(sk, a, b):
     return out[::-1]
 
 
+def _pick_start_px(pix, mode):
+    """نقطة بداية داخل الهيكل نفسه (لحروف رأسها حلقة مغلقة)."""
+    return max(pix, key=lambda p: (p[1] - p[0]))
+
+
 def _pick_start(endpoints, mode):
     if not endpoints:
         return None
@@ -162,7 +169,32 @@ def _pick_start(endpoints, mode):
     return max(endpoints, key=lambda p: (p[1] - p[0], p[1]))
 
 
+def _branch(pix, first, blocked, limit=500):
+    """حجم الفرع وطرفه الأبعد (لتمييز السنّ القصير من الامتداد الطويل)."""
+    seen = {blocked, first}
+    q = deque([first])
+    dist = {first: 0}
+    far = first
+    n = 0
+    while q:
+        c = q.popleft()
+        n += 1
+        if n > limit:
+            return 10 ** 6, far
+        for m in _nbrs(c, pix):
+            if m in seen:
+                continue
+            seen.add(m)
+            dist[m] = dist[c] + 1
+            q.append(m)
+            if dist[m] > dist[far]:
+                far = m
+    return n, far
+
+
 def pen_path(mask, mode, warn, hint=None):
+    """مسار قلم واحد يغطي الحبر كله بترتيب الكتابة: يبدأ من نقطة البداية،
+    ويدخل الأسنان والفروع القصيرة في مكانها، ويرجع على مساره عند اللزوم."""
     from skimage.morphology import skeletonize
     dt = ndimage.distance_transform_edt(mask)
     sk = skeletonize(mask)
@@ -171,92 +203,71 @@ def pen_path(mask, mode, warn, hint=None):
         return [], dt
     ends = [p for p in pix if len(_nbrs(p, pix)) == 1]
     if hint is not None:
-        plist = list(pix)
-        start = min(plist, key=lambda p: (p[1] / S - hint[0]) ** 2 + (p[0] / S - hint[1]) ** 2)
+        start = min(pix, key=lambda p: (p[1] / S - hint[0]) ** 2 + (p[0] / S - hint[1]) ** 2)
+    elif mode == 'righttop':
+        start = _pick_start_px(pix, mode)
     else:
         start = _pick_start(ends, mode)
     if start is None:
         start = max(pix, key=lambda p: (p[1], -p[0]))
+
+    sys.setrecursionlimit(200000)
     path = [start]
-    seen = {start}
-    cur = start
-    first = _nbrs(start, pix)
-    if len(first) > 1:
-        # ابدأ بالفرع الأقصر أولًا (مثلًا رأس الميم ثم الذيول)
-        def reach(n):
-            seen2 = {start, n}
-            q = deque([n])
-            cnt = 1
-            while q:
-                c = q.popleft()
-                for m in _nbrs(c, pix):
-                    if m not in seen2:
-                        seen2.add(m)
-                        q.append(m)
-                        cnt += 1
-            return cnt
-        first = [min(first, key=reach)]
-    while True:
-        cands = [n for n in _nbrs(cur, pix) if n not in seen]
+    visited = {start}
+    state = {'last': 0}
+    total_pix = len(pix)
+
+    def dfs(node, pdir):
+        cands = [n for n in _nbrs(node, pix) if n not in visited]
         if not cands:
-            break
-        back = path[-6] if len(path) >= 6 else path[0]
-        dv = np.array([cur[1] - back[1], cur[0] - back[0]], float)
-        n_ = np.hypot(*dv)
-        if n_ < 1e-6:
-            dv = np.array([-1.0, 0.0])
-        else:
-            dv /= n_
-        def ang(n):
-            w = np.array([n[1] - cur[1], n[0] - cur[0]], float)
+            return
+        scored = []
+        for n in cands:
+            size, far = _branch(pix, n, node)
+            w = np.array([n[1] - node[1], n[0] - node[0]], float)
             w /= (np.hypot(*w) or 1.0)
-            return -float(dv[0] * w[0] + dv[1] * w[1])
-        nxt = min(cands, key=ang)
-        path.append(nxt)
-        seen.add(nxt)
-        cur = nxt
-    rest = pix - seen
-    if rest:
-        lab = {}
-        comps = []
-        for p0 in list(rest):
-            if p0 in lab:
+            ang = -float(pdir[0] * w[0] + pdir[1] * w[1]) if pdir is not None else 0.0
+            spike = 0 if size <= 95 else 1
+            scored.append((spike, ang, size, n))
+        scored.sort(key=lambda t: (t[0], t[1]))
+        for spike, ang, size, n in scored:
+            if n in visited:
                 continue
-            stack = [p0]
-            lab[p0] = len(comps)
-            comp = [p0]
-            while stack:
-                c = stack.pop()
-                for n in _nbrs(c, rest):
-                    if n not in lab:
-                        lab[n] = len(comps)
-                        stack.append(n)
-                        comp.append(n)
-            comps.append(comp)
-        path_xy = np.array([[p[1], p[0]] for p in path], float)
-        ptree = cKDTree(path_xy)
-        detours = []
-        for comp in comps:
-            if len(comp) < 4:
-                continue
-            cxy = np.array([[p[1], p[0]] for p in comp], float)
-            dmin, imin = ptree.query(cxy, k=1)
-            k = int(np.argmin(dmin))
-            attach_idx = int(imin[k])
-            entry = comp[k]
-            far = max(comp, key=lambda p: (p[1] - entry[1]) ** 2 + (p[0] - entry[0]) ** 2)
-            sub = set(comp)
-            br = _bfs_path(sub, entry, far)
-            if len(br) < 2:
-                continue
-            detours.append((attach_idx, br))
-        detours.sort(key=lambda t: (-t[0], -t[1][-1][1]))
-        for attach_idx, br in detours:
-            path = path[:attach_idx + 1] + br + br[-2::-1] + path[attach_idx + 1:]
+            visited.add(n)
+            path.append(n)
+            if len(visited) == total_pix:
+                state['last'] = len(path) - 1
+            d = np.array([n[1] - node[1], n[0] - node[0]], float)
+            d /= (np.hypot(*d) or 1.0)
+            dfs(n, d)
+            path.append(node)
+
+    first_dir = None
+    if len(_nbrs(start, pix)) > 1:
+        # ابدأ بالفرع الأقصر (رأس الميم ثم الذيول)
+        best = None
+        for n in _nbrs(start, pix):
+            size, _ = _branch(pix, n, start)
+            if best is None or size < best[0]:
+                best = (size, n)
+        first_dir = best[1]
+    if first_dir is not None:
+        visited.add(first_dir)
+        path.append(first_dir)
+        if len(visited) == total_pix:
+            state['last'] = len(path) - 1
+        d = np.array([first_dir[1] - start[1], first_dir[0] - start[0]], float)
+        d /= (np.hypot(*d) or 1.0)
+        dfs(first_dir, d)
+        path.append(start)
+    dfs(start, None)
+    if state['last']:
+        path = path[:state['last'] + 1]
+
     chain = []
     for y, x in path:
         px, py = x / S, y / S
-        if chain and math.hypot(px - chain[-1][0], py - chain[-1][1]) < 1.5:
+        if chain and math.hypot(px - chain[-1][0], py - chain[-1][1]) < 0.9:
             continue
         r = float(dt[y, x]) / S + 1.7
         chain.append([round(px, 1), round(py, 1), round(max(r, 1.4), 1)])
@@ -283,12 +294,16 @@ def build_strokes(mask, mode, warn, mark_chain=False, hint=None):
         if mark_chain:      # علامة لا نقطة: سلسلة على هيكلها
             sub = cm
             dloc = ndimage.distance_transform_edt(sub)
-            sy, sx = np.nonzero(sub)
+            from skimage.morphology import skeletonize as _sk
+            ss = _sk(sub)
+            sy, sx = np.nonzero(ss)
+            if len(sx) == 0:
+                sy, sx = np.nonzero(sub)
             idx = np.argsort(-sx)
             chain = []
             for k in idx:
                 x, y = sx[k] / S, sy[k] / S
-                if chain and math.hypot(x - chain[-1][0], y - chain[-1][1]) < 1.6:
+                if chain and math.hypot(x - chain[-1][0], y - chain[-1][1]) < 1.9:
                     continue
                 chain.append([round(x, 1), round(y, 1), round(float(dloc[sy[k], sx[k]]) / S + 1.5, 1)])
             if chain:
