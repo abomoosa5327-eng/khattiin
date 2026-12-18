@@ -151,8 +151,36 @@ function tapGraph(ctx, dest, when, vol) {
   s.start(when || 0);
 }
 
+/* صوت النقطة: طرقة جافة قصيرة (نبضة منخفضة + ترانزيانت خافت) — مختلفة عن حفيف الطباشير */
+function dotGraph(ctx, dest, when, vol) {
+  const t0 = when || 0;
+  const v = vol === undefined ? 0.9 : vol;
+  const len = Math.floor(ctx.sampleRate * 0.1);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / len;
+    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 6);
+  }
+  const s = ctx.createBufferSource(); s.buffer = buf;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = 0.7;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 430; bp.Q.value = 1.1;
+  const g = ctx.createGain(); g.gain.value = v;
+  s.connect(lp); lp.connect(bp); bp.connect(g); g.connect(dest);
+  s.start(t0);
+  const clen = Math.max(1, Math.floor(ctx.sampleRate * 0.013));
+  const cl = ctx.createBuffer(1, clen, ctx.sampleRate);
+  const cd = cl.getChannelData(0);
+  for (let i = 0; i < clen; i++) { const t = i / clen; cd[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2); }
+  const cs = ctx.createBufferSource(); cs.buffer = cl;
+  const chp = ctx.createBiquadFilter(); chp.type = 'bandpass'; chp.frequency.value = 1700; chp.Q.value = 1.3;
+  const cg = ctx.createGain(); cg.gain.value = v * 0.5;
+  cs.connect(chp); chp.connect(cg); cg.connect(dest);
+  cs.start(t0);
+}
+
 class Chalk {
-  constructor() { this.ctx = null; this.on = SOUND; this.playing = false; this.tick = 0; }
+  constructor() { this.ctx = null; this.on = SOUND; this.playing = false; this.tick = 0; this.unlocked = false; }
   ensure() {
     if (this.ctx) return this.ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -170,11 +198,26 @@ class Chalk {
     if (ctx.state === 'suspended') ctx.resume();
     tapGraph(ctx, ctx.destination, ctx.currentTime + 0.001, 0.5);
   }
-  start() {
-    if (!this.on) return;
+  /* أول تفاعل من المستخدم يفتح الصوت — لا تشغيل تلقائي قبله */
+  unlock() {
+    this.unlocked = true;
+    const ctx = this.ensure();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  }
+  /* صوت النقطة في العرض التلقائي: طرقة واحدة لكل نقطة */
+  dotTick() {
+    if (!this.on || !this.unlocked) return;
     const ctx = this.ensure();
     if (!ctx) return;
     if (ctx.state === 'suspended') ctx.resume();
+    dotGraph(ctx, ctx.destination, ctx.currentTime + 0.002, 0.55);
+  }
+  start() {
+    if (!this.on || !this.unlocked) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    if (this.playing) return;
     this.playing = true;
     this.level(0.35);
     clearInterval(this.tick);
@@ -187,7 +230,7 @@ class Chalk {
   level(v) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const target = (this.on && this.playing) ? Math.min(0.13, 0.045 + 0.085 * clamp(v, 0, 1)) : 0;
+    const target = (this.on && this.playing) ? Math.min(0.42, 0.14 + 0.28 * clamp(v, 0, 1)) : 0;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setTargetAtTime(target, now, 0.035);
   }
@@ -404,9 +447,9 @@ function spText(v) {
 class Player {
   constructor() {
     this.segs = []; this.total = 0; this.vt = 0;
-    this.playing = false; this.raf = 0; this.last = 0;
+    this.playing = false; this.raf = 0; this.last = 0; this.dotsPlayed = {};
   }
-  stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); }
+  stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); chalk.stop(); }
   badge(pt, num, off) {
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute('class', 'smark');
@@ -430,7 +473,7 @@ class Player {
     penTrail.style.opacity = '0';
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
-    this.segs = []; this.total = 0; this.vt = 0;
+    this.segs = []; this.total = 0; this.vt = 0; this.dotsPlayed = {};
     const src = scriptSrc(letter);
     const dabs = src.dabs || [];
     const starts = src.starts || [];
@@ -535,7 +578,20 @@ class Player {
     this.vt += dt * state.speed;
     if (this.vt >= this.total) { this.done(); return; }
     this.apply(this.vt);
+    this.sound(dt);
     this.raf = requestAnimationFrame(t => this.tick(t));
+  }
+  /* صوت العرض التلقائي في «شاهد»: حفيف مع الضربة، وطرقة عند كل نقطة */
+  sound(dt) {
+    if (state.mode !== 'watch' || !chalk.on || !chalk.unlocked) return;
+    const s = this.segs.find(x => this.vt >= x.start && this.vt <= x.start + x.dur);
+    if (!s) { chalk.stop(); return; }
+    if (s.isDot) {
+      if (!this.dotsPlayed[s.idx]) { this.dotsPlayed[s.idx] = 1; chalk.stop(); chalk.dotTick(); }
+      return;
+    }
+    chalk.start();
+    chalk.level(clamp((dt / 26) * state.speed, 0, 1));
   }
   play() {
     if (this.playing) return;
@@ -551,12 +607,14 @@ class Player {
     this.playing = false;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    chalk.stop();
     setPauseLabel(false);
   }
   done() {
     this.playing = false;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+    chalk.stop();
     this.vt = this.total;
     this.apply(this.total);
     pen.style.opacity = '0';
@@ -1157,6 +1215,10 @@ $('#sndBtn').onclick = () => {
   renderSound();
   if (SOUND) chalk.tap();
 };
+
+/* أول تفاعل يفتح الصوت — لا تشغيل تلقائي قبله */
+['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+  window.addEventListener(ev, () => chalk.unlock(), { capture: true, once: true, passive: true }));
 
 /* نقرة خفيفة لكل زر إجراء في الموقع — نفس زر الكتم يشملها، ولا صوت قبل أول تفاعل */
 document.addEventListener('click', (e) => {
