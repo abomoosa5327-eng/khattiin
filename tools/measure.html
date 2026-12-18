@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>@font-face{font-family:'Scheherazade New';src:url('../src/fonts/ScheherazadeNew-Bold.woff2') format('woff2');font-weight:700}</style>
+</head><body><pre id="out">pending</pre>
+<script src="../src/letters.js"></script>
+<script>
+const S=400, AX=200, AY=200;
+const c=document.createElement('canvas'); c.width=S; c.height=S;
+const ctx=c.getContext('2d',{willReadFrequently:true});
+document.fonts.load('700 100px "Scheherazade New"').then(()=>{
+  const res={};
+  for(const L of LETTERS){
+    ctx.clearRect(0,0,S,S);
+    ctx.fillStyle='#000'; ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+    ctx.font='700 100px "Scheherazade New"';
+    ctx.fillText(L.ch,AX,AY);
+    const d=ctx.getImageData(0,0,S,S).data;
+    let x0=1e9,y0=1e9,x1=-1,y1=-1;
+    for(let y=0;y<S;y++)for(let x=0;x<S;x++){ if(d[(y*S+x)*4+3]>40){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
+    res[L.id]={x:x0-AX,y:y0-AY,w:x1-x0+1,h:y1-y0+1};
+  }
+  document.getElementById('out').textContent='GLYPHS='+JSON.stringify(res);
+});
+</script></body></html>

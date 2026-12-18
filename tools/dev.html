@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Scheherazade New';src:url('../src/fonts/ScheherazadeNew-Bold.woff2') format('woff2');font-weight:700}
+body{background:#fff;padding:6px;font-family:sans-serif}
+.wrap{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cell{position:relative;border:1px solid #eee}
+.cell svg{display:block;width:100%;height:auto}
+.gl{font-family:'Scheherazade New';font-weight:700;font-size:100px;fill:#0F7A4A;opacity:.32}
+.mk{fill:none;stroke:#E23B3B;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;opacity:.22}
+.cl{fill:none;stroke:#B82828;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;opacity:.95}
+.dot{fill:#E23B3B;opacity:.3}
+.lbl{font-size:12px;color:#333;text-align:center}
+</style></head><body>
+<div class="wrap" id="w"></div>
+<script src="../src/letters.js"></script>
+<script>
+const w=document.getElementById('w');
+for(const L of LETTERS){
+  const d=document.createElement('div'); d.className='cell';
+  let inner=`<svg viewBox="0 0 100 100"><line x1="4" y1="${L.gy}" x2="96" y2="${L.gy}" stroke="#ddd" stroke-width=".4" stroke-dasharray="2 2"/>`;
+  inner+=`<text class="gl" x="0" y="0" transform="translate(${L.gx},${L.gy}) scale(${L.gs})" text-anchor="middle">${L.ch}</text>`;
+  for(const s of L.strokes){
+    if(s.dot) inner+=`<circle class="dot" cx="${s.dot[0]}" cy="${s.dot[1]}" r="${s.dot[2]}"/><circle class="cl" cx="${s.dot[0]}" cy="${s.dot[1]}" r="0.9" style="fill:#B82828"/>`;
+    else inner+=`<path class="mk" d="${s.d}"/><path class="cl" d="${s.d}"/>`;
+  }
+  inner+=`</svg><div class="lbl">${L.name}</div>`;
+  d.innerHTML=inner; w.appendChild(d);
+}
+</script></body></html>
