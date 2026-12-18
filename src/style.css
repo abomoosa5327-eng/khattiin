@@ -178,7 +178,7 @@ body{
 .glyph.ink.show{opacity:1}
 #drawGroup{transition:opacity .4s ease}
 #drawGroup.hide{opacity:0}
-.drawpath{fill:none;stroke:var(--green);stroke-width:11;stroke-linecap:round;stroke-linejoin:round}
+.drawpath{fill:none;stroke:var(--green);stroke-width:22;stroke-linecap:round;stroke-linejoin:round}
 .drawdot{fill:var(--green)}
 .board.mode-trace .glyph.ghost{opacity:.15}
 .board.mode-trace.model-off .glyph.ghost{opacity:0}

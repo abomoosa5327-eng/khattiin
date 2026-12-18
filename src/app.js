@@ -8,7 +8,7 @@ const arNum = n => String(n).replace(/\d/g, d => AR_D[+d]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const GLYPH_SIZE = 100;  // حجم خط الحرف داخل مربع ١٠٠×١٠٠
-const MASK_W = 11;       // عرض مسار الكشف (القلم)
+const MASK_W = 22;       // عرض مسار الكشف (القلم) — يُقصّ على شكل الحرف نفسه
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -17,6 +17,7 @@ const board = $('#board');
 const canvas = $('#canvas');
 const glyphInk = $('#glyphInk');
 const glyphGhost = $('#glyphGhost');
+const clipText = $('#clipText');
 const drawGroup = $('#drawGroup');
 const glyphLayer = $('#glyphLayer');
 const pen = $('#pen');
@@ -148,7 +149,7 @@ class Ink {
 const ink = new Ink(canvas);
 
 /* ============ شكل الحرف (منفصل/متصل) ============ */
-function connectedText(L) { return L.connect ? `ـ${L.ch}ـ` : `ـ${L.ch}`; }
+function connectedText(L) { return L.connect ? `${L.ch}ـ` : `ـ${L.ch}`; }
 
 function glyphSpec(L) {
   if (state.form === 'iso') return { text: L.ch, fontSize: GLYPH_SIZE * L.gs, x: L.gx, y: L.gy };
@@ -190,13 +191,13 @@ class Player {
         c.setAttribute('r', 0);
         c.setAttribute('class', 'drawdot');
         drawGroup.appendChild(c);
-        this.segs.push({ type: 'dot', el: c, cx: s.dot[0], cy: s.dot[1], r: s.dot[2], start: t, dur: 260 });
+        this.segs.push({ type: 'dot', el: c, cx: s.dot[0], cy: s.dot[1], r: s.dot[2] * 1.45, start: t, dur: 260 });
         t += 260;
       } else {
         const p = document.createElementNS(SVG_NS, 'path');
         p.setAttribute('d', s.d);
         p.setAttribute('class', 'drawpath');
-        p.setAttribute('stroke-width', MASK_W);
+        p.setAttribute('stroke-width', s.w || MASK_W);
         drawGroup.appendChild(p);
         const len = p.getTotalLength() || 60;
         const dur = clamp(len * 9, 260, 1100);
@@ -479,7 +480,7 @@ function openLetter(i) {
   if (bg) bg.setAttribute('transform', state.form === 'con'
     ? 'translate(50,50) scale(0.86) translate(-50,-50)'
     : 'translate(50,50) scale(0.58) translate(-50,-50)');
-  for (const el of [glyphInk, glyphGhost]) {
+  for (const el of [glyphInk, glyphGhost, clipText]) {
     el.textContent = spec.text;
     el.style.fontSize = spec.fontSize.toFixed(2) + 'px';
     el.setAttribute('x', spec.x);
