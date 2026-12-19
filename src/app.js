@@ -471,6 +471,36 @@ class Player {
     this.playing = false; this.raf = 0; this.last = 0; this.dotsPlayed = {};
   }
   stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); chalk.stop(); }
+  badgeSpot(x, y) {
+    const B = this.inkBox;
+    const m = 9.5;
+    if (B && B.width > 0) {
+      const cx = B.x + B.width / 2, cy = B.y + B.height / 2;
+      let dx = x - cx, dy = y - cy;
+      const L = Math.hypot(dx, dy) || 1;
+      dx /= L; dy /= L;
+      let t = 0;
+      while (t < 160) {
+        const px = x + dx * t, py = y + dy * t;
+        if (px < B.x - m || px > B.x + B.width + m || py < B.y - m || py > B.y + B.height + m) { x = px; y = py; break; }
+        t += 0.5;
+      }
+    }
+    this._bspots = this._bspots || [];
+    const cx0 = B && B.width ? B.x + B.width / 2 : 50, cy0 = B && B.height ? B.y + B.height / 2 : 50;
+    let ux = x - cx0, uy = y - cy0;
+    const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+    for (let k = 0; k < 12; k++) {
+      let hit = false;
+      for (const q of this._bspots) {
+        if (Math.hypot(x - q[0], y - q[1]) < 8.6) { x += ux * 2.2; y += uy * 2.2; hit = true; }
+      }
+      if (!hit) break;
+    }
+    x = clamp(x, 4, 96); y = clamp(y, 4, 96);
+    this._bspots.push([x, y]);
+    return [x, y];
+  }
   badge(pt, num, off) {
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute('class', 'smark');
@@ -495,6 +525,7 @@ class Player {
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
     this.segs = []; this.total = 0; this.vt = 0; this.dotsPlayed = {};
+    this._bspots = []; this.inkBox = null;
     const src = scriptSrc(letter);
     const dabs = src.dabs || [];
     const starts = src.starts || [];
@@ -535,6 +566,12 @@ class Player {
       drawGroup.appendChild(inkText);
       this.inkEl = inkText;
       this.inkMask = 'url(#' + mid + ')';
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+      for (const st of dabs) for (const p of st) {
+        bx0 = Math.min(bx0, p[0] - p[2]); bx1 = Math.max(bx1, p[0] + p[2]);
+        by0 = Math.min(by0, p[1] - p[2]); by1 = Math.max(by1, p[1] + p[2]);
+      }
+      this.inkBox = (bx1 > bx0) ? { x: bx0, y: by0, width: bx1 - bx0, height: by1 - by0 } : null;
     } else {
       this.inkEl = null;
       this.inkMask = null;
@@ -562,8 +599,9 @@ class Player {
       }
       seg.len = acc;
       seg.dur = isDot ? 320 : clamp(acc * 8.5, 460, 2000);
-      const dotOff = stroke.length === 1 ? (stroke[0][2] + 4.2) : 0;
-      seg.badge = this.badge(starts[si] || [stroke[0][0], stroke[0][1]], si + 1, dotOff);
+      const st0 = starts[si] || [stroke[0][0], stroke[0][1]];
+      const bp = this.badgeSpot(st0[0], st0[1]);
+      seg.badge = this.badge([bp[0], bp[1]], si + 1, 0);
       this.segs.push(seg);
       t += seg.dur + GAP;
     }
