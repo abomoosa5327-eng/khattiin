@@ -694,7 +694,7 @@ html:not([data-theme="dark"]) .themebtn .th-sun{display:none}
   .topbar .brand{display:flex;grid-column:1;grid-row:1;justify-self:start;padding:0 2px}
   .topbar-left{grid-column:2;grid-row:1;justify-self:end}
   .topbar .backbtn{grid-column:3;grid-row:1;justify-self:end}
-  .brand-logo{height:56px}
+  .brand-logo{height:68px}
 }
 
 /* مبدّل الخط في صف «حروف الهجاء» */
