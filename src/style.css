@@ -753,4 +753,4 @@ html[data-theme="dark"] .expanel{background:#EFE9D6;border-color:#3B4834;box-sha
 .exw-h{position:absolute;top:50%;transform:translateY(-50%);right:0;left:0;padding:0 6px;height:1.45em;line-height:1.45em;color:#B82828;display:none;border-radius:7px}
 body.ruq .exw-b,body.ruq .exw-h{font-size:27px}
 .exnone{font-family:var(--f-ui);font-size:12px;color:#6B7A62;padding:0 6px}
-.exw-h{background:rgba(184,40,40,.10);border-radius:6px}
+.exw-h{background:none}
