@@ -231,6 +231,14 @@ class Chalk {
       this.grain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.02);
     }, 70);
   }
+  /* نقرة قلم قصيرة: دفعة حفيف عند ملامسة القلم — تستخدم في تزامن الأمثلة */
+  penTick() {
+    if (!this.on || !this.unlocked) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume();
+    tapGraph(ctx, ctx.destination, ctx.currentTime + 0.002, 0.34);
+  }
   level(v) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -1381,11 +1389,9 @@ const EXAMPLES = {
 
 const exPanel = $('#exPanel');
 const ex = { rows: [], total: 0, vt: 0, playing: false, raf: 0, last: 0, off: 0, letter: null, ticks: {} };
-const exAudio = (function () {
-  try { const a = new Audio('audio/chalk.mp3'); a.loop = true; a.preload = 'auto'; a.volume = 0.5; return a; } catch (e) { return null; }
-})();
-function exSoundOn() { if (exAudio && SOUND && !exAudio.paused) return; if (exAudio && SOUND) { const p = exAudio.play(); if (p && p.catch) p.catch(function () {}); } }
-function exSoundOff() { if (exAudio && !exAudio.paused) exAudio.pause(); }
+/* صوت الأمثلة: نفس مُصنِّع الطباشير المستخدم في «شاهد»، مقودًا بتقدّم الأنيميشن نفسه */
+function exSoundOn() { if (!SOUND) return; if (!chalk.playing) chalk.start(); }
+function exSoundOff() { if (chalk.playing) chalk.stop(); }
 
 function exPick(letter, pos, off) {
   const list = ((WORD_BANK[letter.ch] || {})[pos]) || [];
@@ -1395,50 +1401,113 @@ function exPick(letter, pos, off) {
   return out;
 }
 
+/* موضع الحرف المقصود داخل الكلمة حسب القسم: أول/وسط/آخر، مع تطبيع الهمزات والألف المقصورة */
+function exLetterIdx(w, ch, pos) {
+  const FAM = { 'ا': 'اأإآٱ', 'ي': 'يىئ', 'و': 'وؤ', 'ه': 'هة' };
+  const fam = FAM[ch] || ch;
+  const hits = [];
+  for (let i = 0; i < w.length; i++) if (fam.indexOf(w.charAt(i)) >= 0) hits.push(i);
+  if (!hits.length) return -1;
+  if (pos === 'a') return hits[0];
+  if (pos === 'e') return hits[hits.length - 1];
+  for (const i of hits) if (i > 0 && i < w.length - 1) return i;
+  return hits[0];
+}
+
 function buildExamples(letter, off) {
   ex.letter = letter;
   ex.off = off || 0;
   const secs = [['exStart', 'a'], ['exMiddle', 'm'], ['exEnd', 'e']];
-  const plan = [];
+  const plan = [], posPlan = [];
   let html = '';
   for (const sec of secs) {
     const words = exPick(letter, sec[1], ex.off);
-    html += '<div class="exsec"><div class="exsec-h">' + t(sec[0]) + '</div>';
+    html += '<div class="exsec"><div class="exsec-h">' + t(sec[0]) + '</div><div class="exlist">';
     if (!words.length) html += '<div class="exnone">' + t('exNone') + '</div>';
     for (const w of words) {
-      html += '<div class="exw"><span class="exw-b">' + w + '</span><span class="exw-h" aria-hidden="true">' + w + '</span></div>';
-      plan.push(w);
+      html += '<div class="exw"><span class="exw-in"><span class="exw-b">' + w + '</span><span class="exw-h" aria-hidden="true">' + w + '</span></span></div>';
+      plan.push(w); posPlan.push(sec[1]);
     }
-    html += '</div>';
+    html += '</div></div>';
   }
   exPanel.innerHTML = html;
+  exFit();
   const rows = [].slice.call(exPanel.querySelectorAll('.exw'));
   ex.rows = []; ex.ticks = {};
+  ex.sndRow = null; ex.sndN = 0;
   rows.forEach((row, i) => {
-    const w = plan[i];
+    const w = plan[i], pos = posPlan[i];
     const base = row.querySelector('.exw-b');
     const hi = row.querySelector('.exw-h');
-    const idx = w.indexOf(letter.ch);
+    const inner = row.querySelector('.exw-in');
+    const idx = exLetterIdx(w, letter.ch, pos);
+    const ir = inner.getBoundingClientRect();
     try {
       if (idx >= 0 && base.firstChild) {
         const rg = document.createRange();
         rg.setStart(base.firstChild, idx); rg.setEnd(base.firstChild, idx + 1);
         const br = rg.getBoundingClientRect();
-        const rr = row.getBoundingClientRect();
-        if (br.width > 0 && rr.width > 0) {
-          const leftPct = Math.max(0, (br.left - rr.left - 3) / rr.width * 100);
-          const rightPct = Math.max(0, (rr.right - br.right - 3) / rr.width * 100);
+        if (br.width > 0 && ir.width > 0) {
+          const leftPct = Math.max(0, (br.left - ir.left - 3) / ir.width * 100);
+          const rightPct = Math.max(0, (ir.right - br.right - 3) / ir.width * 100);
           hi.style.clipPath = 'inset(0 ' + rightPct.toFixed(2) + '% 0 ' + leftPct.toFixed(2) + '%)';
         }
       }
     } catch (e) {}
+    /* حدود الحروف: كل حرف يُلمس لحظة وصول حدّ الكشف إلى طرفه الأيمن */
+    const trig = [];
+    try {
+      const tn = base.firstChild;
+      if (tn && tn.length && ir.width > 0) {
+        for (let k = 0; k < tn.length; k++) {
+          const rg = document.createRange();
+          rg.setStart(tn, k); rg.setEnd(tn, k + 1);
+          const cr = rg.getBoundingClientRect();
+          if (!cr.width) continue;
+          trig.push(clamp(1 - (cr.right - ir.left) / ir.width, 0, 1));
+        }
+      }
+    } catch (e) {}
     hi.style.display = 'block';
-    ex.rows.push({ el: row, dur: 240 + 110 * w.length, start: 0 });
+    ex.rows.push({ el: inner, card: row, dur: 240 + 110 * w.length, start: 0, w: ir.width, trig: trig });
   });
   let t0 = 280;
   for (const r of ex.rows) { r.start = t0; t0 += r.dur + 150; }
   ex.total = t0 + 200;
   exApply(0);
+}
+
+/* ملاءمة الصف: حجم خط لكل قسم يتدرّج حتى تدخل كل كلمات القسم في سطر واحد، بحد أدنى مقروء */
+function exFit() {
+  const EX_MIN = 21.5;
+  const lists = [].slice.call(exPanel.querySelectorAll('.exlist'));
+  const info = [];
+  for (const list of lists) {
+    const cards = [].slice.call(list.querySelectorAll('.exw'));
+    if (!cards.length) continue;
+    const pairs = cards.map(c => [c.querySelector('.exw-b'), c.querySelector('.exw-h')]);
+    const base = parseFloat(getComputedStyle(pairs[0][0]).fontSize) || 31;
+    const set = v => pairs.forEach(p => p.forEach(e => { if (e) e.style.fontSize = v + 'px'; }));
+    set(base);
+    const cs = getComputedStyle(list);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const avail = list.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 1;
+    if (!avail) continue;
+    const total = () => cards.reduce((s, c) => s + c.getBoundingClientRect().width, 0) + gap * (cards.length - 1);
+    let fs = base, guard = 0;
+    while (total() > avail + 0.5 && fs > EX_MIN && guard++ < 20) {
+      const k = Math.max(0.85, Math.min(0.985, avail / total()));
+      fs = Math.max(EX_MIN, fs * k);
+      set(fs);
+    }
+    info.push({ set: set, fs: fs });
+  }
+  /* حجم واحد للأقسام الثلاثة: أصغر حجم لزم، عشان الصفحة تبقى متسقة */
+  if (info.length > 1) {
+    let m = info[0].fs;
+    for (const it of info) if (it.fs < m) m = it.fs;
+    for (const it of info) if (it.fs !== m) it.set(m);
+  }
 }
 
 function exApply(vt) {
@@ -1448,13 +1517,25 @@ function exApply(vt) {
   }
 }
 
+/* الصوت: حفيف متصل أثناء الكتابة فقط + طرقة لكل حرف لحظة رسمه، كلها من ex.vt نفسه */
 function exSound() {
-  let active = false;
+  if (!ex.playing) { exSoundOff(); return; }
+  let act = null;
   for (let i = 0; i < ex.rows.length; i++) {
     const r = ex.rows[i];
-    if (ex.vt >= r.start && ex.vt <= r.start + r.dur) { active = true; break; }
+    if (ex.vt >= r.start && ex.vt <= r.start + r.dur) { act = r; break; }
   }
-  if (active && ex.playing) exSoundOn(); else exSoundOff();
+  if (!act) { exSoundOff(); ex.sndRow = null; return; }
+  exSoundOn();
+  const p = clamp((ex.vt - act.start) / act.dur, 0, 1);
+  const pxPerMs = act.w / act.dur;
+  chalk.level(clamp(0.2 + pxPerMs * 1.1, 0.3, 1));
+  if (ex.sndRow !== act) { ex.sndRow = act; ex.sndN = 0; }
+  let n = 0;
+  for (let i = 0; i < act.trig.length; i++) if (act.trig[i] <= p) n++;
+  let fired = 0;
+  while (ex.sndN < n && fired < 2) { chalk.penTick(); ex.sndN++; fired++; }
+  if (ex.sndN < n) ex.sndN = n;
 }
 
 function exTick(now) {

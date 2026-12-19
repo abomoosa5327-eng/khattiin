@@ -746,11 +746,27 @@ html.booting body{visibility:hidden}
 .expanel{display:none;width:100%;max-width:440px;margin:0 auto;background:#FFFFFF;border:1px solid var(--paper-edge);border-radius:var(--radius);box-shadow:0 14px 34px rgba(11,58,108,.09), inset 0 0 0 7px #FFFDF7;padding:14px 12px 16px}
 .stage.ex-on .expanel{display:block}
 html[data-theme="dark"] .expanel{background:#EFE9D6;border-color:#3B4834;box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 0 7px #F7F2E2}
-.exsec{margin:0 0 10px}
+.exsec{margin:0 0 12px}
 .exsec-h{font-family:var(--f-ui);font-weight:700;font-size:12px;color:#6B7A62;margin:0 4px 3px}
-.exw{position:relative;line-height:1.9;text-align:right;padding:0 6px;clip-path:inset(0 0 0 0)}
-.exw-b,.exw-h{font-family:var(--f-q);font-weight:700;font-size:31px;color:#173B10;display:block;white-space:nowrap}
-.exw-h{position:absolute;top:50%;transform:translateY(-50%);right:0;left:0;padding:0 6px;height:1.45em;line-height:1.45em;color:#B82828;display:none;border-radius:7px}
+/* ===== لوحة «أمثلة»: كلمات في صفوف أفقية تلتف، كل كلمة في بطاقة بلون هادي ===== */
+.exlist{display:flex;flex-wrap:wrap;gap:3px;padding:0 1px}
+.exw{position:relative;border-radius:10px;padding:1px 2px;background:#F4F7EE;border:1px solid rgba(23,59,16,.07)}
+.exw:nth-child(6n+1){background:#F4F7EE}
+.exw:nth-child(6n+2){background:#F8F2E7}
+.exw:nth-child(6n+3){background:#EEF4F7}
+.exw:nth-child(6n+4){background:#F7EFF3}
+.exw:nth-child(6n+5){background:#F1F1F8}
+.exw:nth-child(6n+6){background:#F1F6F1}
+html[data-theme="dark"] .exw{border-color:rgba(23,59,16,.12)}
+html[data-theme="dark"] .exw:nth-child(6n+1){background:#E9EFDE}
+html[data-theme="dark"] .exw:nth-child(6n+2){background:#F0E6D2}
+html[data-theme="dark"] .exw:nth-child(6n+3){background:#E2ECF1}
+html[data-theme="dark"] .exw:nth-child(6n+4){background:#F1E3E9}
+html[data-theme="dark"] .exw:nth-child(6n+5){background:#E7E6F2}
+html[data-theme="dark"] .exw:nth-child(6n+6){background:#E4EEE7}
+.exw-in{position:relative;display:block;clip-path:inset(0 0 0 0)}
+.exw-b,.exw-h{font-family:var(--f-q);font-weight:700;font-size:31px;line-height:1.75;color:#173B10;display:block;white-space:nowrap;padding:0 4px}
+.exw-h{position:absolute;top:0;left:0;right:0;color:#B82828;display:none;border-radius:7px}
 body.ruq .exw-b,body.ruq .exw-h{font-size:27px}
 .exnone{font-family:var(--f-ui);font-size:12px;color:#6B7A62;padding:0 6px}
 .exw-h{background:none}
