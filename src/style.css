@@ -719,3 +719,24 @@ html[data-theme="dark"] .fbtn.is-on{background:var(--gold);color:#173B10}
 /* ===== بوابة أول عرض: ما نكشفش الصفحة قبل ما خطوطها ولوجوها تجهز ===== */
 html.booting{background:var(--paper)}
 html.booting body{visibility:hidden}
+
+/* ===== وضع «أمثلة»: الحرف داخل كلمة ===== */
+#exGroup{display:none}
+.board.mode-examples #exGroup{display:block}
+.board.mode-examples #drawGroup,
+.board.mode-examples #ghostGroup,
+.board.mode-examples #glyphInk,
+.board.mode-examples #glyphGhost,
+.board.mode-examples #marksGroup,
+.board.mode-examples #penTrail,
+.board.mode-examples #pen,
+.board.mode-examples .guide{display:none}
+.exlab{font-family:var(--f-ui);font-size:5px;font-weight:700;fill:#6B7A62;opacity:.95}
+.exword{fill:#173B10;font-weight:700}
+
+/* أربعة تبويبات على الموبايل: توزيع متساوٍ بلا خروج */
+@media (max-width:899px){
+  #view-letter .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;overflow:hidden}
+  #view-letter .tabs .tab{padding:6px 2px;font-size:11px;gap:3px}
+  #view-letter .tabs .tab-n{width:16px;height:16px;font-size:9.5px;flex:0 0 16px}
+}

@@ -921,6 +921,29 @@ function renderControls() {
       localStorage.setItem('khattiin.speed', state.speed);
       $('#speedVal').textContent = spText(state.speed);
     };
+  } else if (state.mode === 'examples') {
+    controls.innerHTML = `
+      <div class="row3">
+        <button class="ctrl" id="exReplay" type="button">${ICON.replay}<span>${t('replay')}</span></button>
+        <button class="ctrl" id="exPause" type="button">${ICON.pause}<span>${t('pause')}</span></button>
+      </div>
+      <div class="speedbar">
+        <span class="sb-title">${t('speedTitle')}</span>
+        <div class="sb-row">
+          <span class="sb-end">${t('speedSlow')}</span>
+          <input id="exSpeed" type="range" min="0.2" max="3" step="0.1" value="${state.speed}" aria-label="${t('speedTitle')}">
+          <span class="sb-end">${t('speedFast')}</span>
+        </div>
+        <span class="sb-val" id="exSpeedVal">${spText(state.speed)}</span>
+      </div>`;
+    $('#exReplay').onclick = () => { exStop(); ex.vt = 0; ex.ticks = {}; exApply(0); exPlay(); };
+    $('#exPause').onclick = () => { ex.playing ? exPause() : exPlay(); };
+    const er = $('#exSpeed', controls);
+    er.oninput = () => {
+      state.speed = clamp(parseFloat(er.value) || 1, 0.2, 3);
+      localStorage.setItem('khattiin.speed', state.speed);
+      $('#exSpeedVal').textContent = spText(state.speed);
+    };
   } else if (state.mode === 'trace') {
     controls.innerHTML = brushToolsHTML() + `
       <div class="row2">
@@ -1009,15 +1032,25 @@ function setMode(mode) {
     t.classList.toggle('is-on', on);
     t.setAttribute('aria-selected', on ? 'true' : 'false');
   });
-  board.classList.remove('mode-watch', 'mode-trace', 'mode-write');
+  board.classList.remove('mode-watch', 'mode-trace', 'mode-write', 'mode-examples');
   board.classList.add('mode-' + mode);
-  canvas.style.pointerEvents = mode === 'watch' ? 'none' : 'auto';
+  canvas.style.pointerEvents = (mode === 'trace' || mode === 'write') ? 'auto' : 'none';
   chalk.stop();
   ink.clear();
+  exStop();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
     player.build(currentLetter());
     player.play();
+  } else if (mode === 'examples') {
+    player.stop();
+    pen.style.opacity = '0';
+    penTrail.style.opacity = '0';
+    if (strokeInfo) strokeInfo.hidden = true;
+    glyphInk.classList.remove('show');
+    drawGroup.classList.add('hide');
+    buildExamples(currentLetter());
+    exPlay();
   } else {
     player.stop();
     pen.style.opacity = '0';
@@ -1245,7 +1278,7 @@ $('#sndBtn').onclick = () => {
 /* ============ الوضع الليلي ============ */
 let THEME = (function () {
   try { const s = localStorage.getItem('khattiin.theme'); if (s === 'dark' || s === 'light') return s; } catch (e) {}
-  return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  return 'light';   /* الافتراضي فاتح لأي زائر جديد؛ الداكن اختياري ويُحفظ */
 })();
 function renderTheme() {
   const b = $('#themeBtn');
@@ -1289,6 +1322,180 @@ $$('.langopt').forEach(b => {
 });
 document.addEventListener('click', (e) => { if (!langMenu.hidden && !langWrap.contains(e.target)) closeLangMenu(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLangMenu(); });
+
+/* ============ أمثلة: الحرف داخل كلمة (أول / وسط / آخر) ============ */
+const EXAMPLES = {
+  'ا': { a: 'أَسَد', m: 'كَاتِب', e: 'عَصَا' },
+  'ب': { a: 'بَيت', m: 'كِتَاب', e: 'قَلْب' },
+  'ت': { a: 'تُفَّاح', m: 'مِفْتَاح', e: 'بِنْت' },
+  'ث': { a: 'ثَوْب', m: 'مِثَال', e: 'حَدِيث' },
+  'ج': { a: 'جَمَل', m: 'نَجْم', e: 'ثَلْج' },
+  'ح': { a: 'حَمَام', m: 'نَحْل', e: 'مِلْح' },
+  'خ': { a: 'خُبْز', m: 'نَخْل', e: 'فَرْخ' },
+  'د': { a: 'دَار', m: 'قَدَم', e: 'وَلَد' },
+  'ذ': { a: 'ذَهَب', m: 'حَذَاء', e: 'أُسْتَاذ' },
+  'ر': { a: 'رَجُل', m: 'قَرْن', e: 'قَمَر' },
+  'ز': { a: 'زَهْرَة', m: 'مَزْرَعَة', e: 'خُبْز' },
+  'س': { a: 'سَمَك', m: 'مَسْجِد', e: 'شَمْس' },
+  'ش': { a: 'شَمْس', m: 'عُشْب', e: 'رِيش' },
+  'ص': { a: 'صَقْر', m: 'عَصِير', e: 'قَمِيص' },
+  'ض': { a: 'ضِفْدَع', m: 'مِضْرَب', e: 'أَرْض' },
+  'ط': { a: 'طَائِر', m: 'قِطَار', e: 'خَيْط' },
+  'ظ': { a: 'ظِلّ', m: 'مَظْهَر', e: 'لَفْظ' },
+  'ع': { a: 'عَيْن', m: 'شَعْر', e: 'مَنْع' },
+  'غ': { a: 'غَزَال', m: 'مَغْرِب', e: 'فَرْغ' },
+  'ف': { a: 'فِيل', m: 'مِفْتَاح', e: 'خَوْف' },
+  'ق': { a: 'قَمَر', m: 'نَقْش', e: 'وَرَق' },
+  'ك': { a: 'كِتَاب', m: 'سُكَّر', e: 'مَلِك' },
+  'ل': { a: 'لَيْل', m: 'قَلَم', e: 'جَمَل' },
+  'م': { a: 'مَاء', m: 'نَمْل', e: 'قَلَم' },
+  'ن': { a: 'نَجْم', m: 'مَنْزِل', e: 'لَبَن' },
+  'ه': { a: 'هَدَف', m: 'نَهْر', e: 'وَجْه' },
+  'و': { a: 'وَرَق', m: 'حَوْل', e: 'نَحْو' },
+  'ي': { a: 'يَد', m: 'بَيت', e: 'كُرْسِي' },
+};
+
+const exGroup = $('#exGroup');
+const ex = { rows: [], total: 0, vt: 0, playing: false, raf: 0, last: 0, ticks: {} };
+
+function exFontFam() { return state.script === 'ruq' ? "'Aref Ruqaa',serif" : "'Scheherazade New',serif"; }
+
+/* عدد الحروف الأساسية (من غير الحركات) لحساب مدة الكتابة */
+function exChars(w) { return (w.replace(/[\u064B-\u0652\u0670]/g, '') || '').length || 1; }
+
+function buildExamples(letter) {
+  exGroup.innerHTML = '';
+  ex.rows = []; ex.vt = 0; ex.total = 0; ex.ticks = {};
+  const data = EXAMPLES[letter.ch];
+  if (!data) return;
+  const rows = [['exStart', data.a], ['exMiddle', data.m], ['exEnd', data.e]];
+  const ys = [17, 46, 75];
+  let t0 = 320;
+  rows.forEach((r, i) => {
+    const lab = document.createElementNS(SVG_NS, 'text');
+    lab.setAttribute('class', 'exlab');
+    lab.setAttribute('x', 94); lab.setAttribute('y', ys[i] - 9);
+    lab.setAttribute('text-anchor', 'start');
+    lab.setAttribute('direction', 'rtl');
+    lab.textContent = t(r[0]);
+    const clip = document.createElementNS(SVG_NS, 'clipPath');
+    const cid = 'exclip' + i;
+    clip.setAttribute('id', cid);
+    const rect = document.createElementNS(SVG_NS, 'rect');
+    rect.setAttribute('x', 94); rect.setAttribute('y', ys[i] - 14);
+    rect.setAttribute('width', 0); rect.setAttribute('height', 24);
+    clip.appendChild(rect);
+    const wrap = document.createElementNS(SVG_NS, 'g');
+    wrap.setAttribute('clip-path', 'url(#' + cid + ')');
+    const tx = document.createElementNS(SVG_NS, 'text');
+    tx.setAttribute('class', 'exword');
+    tx.setAttribute('x', 94); tx.setAttribute('y', ys[i] + 7);
+    tx.setAttribute('text-anchor', 'start');
+    tx.setAttribute('direction', 'rtl');
+    tx.style.fontFamily = exFontFam();
+    tx.setAttribute('font-size', '30');
+    tx.textContent = String(r[1]).replace(/[\u064B-\u0652\u0670]/g, '');
+    wrap.appendChild(tx);
+    exGroup.appendChild(clip); exGroup.appendChild(lab); exGroup.appendChild(wrap);
+    /* نضبط المقاس على أرضية الصف المتاحة: ارتفاع ≤ ٢٨ وعرض ≤ ٨٨ */
+    tx.setAttribute('font-size', '22');
+    let bb = { width: 60, height: 26, y: -20 };
+    try { bb = tx.getBBox(); } catch (e) {}
+    const maxW = 88, maxH = 26;
+    const k = Math.min(1, maxW / Math.max(1, bb.width), maxH / Math.max(1, bb.height));
+    if (k < 0.99) {
+      tx.setAttribute('font-size', (22 * k).toFixed(1));
+      try { bb = tx.getBBox(); } catch (e) {}
+    }
+    const w = Math.max(6, bb.width);
+    const dy = (ys[i] - (bb.y + bb.height / 2)).toFixed(2);
+    tx.setAttribute('transform', 'translate(0,' + dy + ')');
+    rect.setAttribute('y', (ys[i] - 15).toFixed(2));
+    rect.setAttribute('height', '30');
+    const dur = (300 + 210 * exChars(r[1]));
+    ex.rows.push({ rect: rect, w: w, start: t0, dur: dur });
+    t0 += dur + 420;
+  });
+  ex.total = Math.max(1, t0 - 420 + 260);
+  exApply(0);
+}
+
+function exApply(vt) {
+  for (const r of ex.rows) {
+    const p = clamp((vt - r.start) / r.dur, 0, 1);
+    const w = r.w * p;
+    r.rect.setAttribute('x', (94 - w).toFixed(2));
+    r.rect.setAttribute('width', w.toFixed(2));
+  }
+}
+
+function exSound(dt) {
+  if (!chalk.on || !chalk.unlocked) return;
+  let active = null;
+  for (let i = 0; i < ex.rows.length; i++) {
+    const r = ex.rows[i];
+    if (ex.vt >= r.start && ex.vt <= r.start + r.dur) { active = i; break; }
+  }
+  for (let i = 0; i < ex.rows.length; i++) {
+    const r = ex.rows[i];
+    if (ex.vt >= r.start && !ex.ticks[i]) { ex.ticks[i] = 1; chalk.dotTick(); }
+  }
+  if (active === null) { chalk.stop(); return; }
+  chalk.start();
+  chalk.level(clamp((dt / 26) * state.speed, 0, 1));
+}
+
+function exTick(now) {
+  if (!ex.playing) return;
+  const dt = Math.min(64, now - ex.last);
+  ex.last = now;
+  ex.vt += dt * state.speed;
+  if (ex.vt >= ex.total) { exDone(); return; }
+  exApply(ex.vt);
+  exSound(dt);
+  ex.raf = requestAnimationFrame(exTick);
+}
+
+function exPlay() {
+  if (!ex.rows.length) return;
+  if (ex.playing) return;
+  if (ex.vt >= ex.total) { ex.vt = 0; ex.ticks = {}; }
+  ex.playing = true;
+  ex.last = performance.now();
+  ex.raf = requestAnimationFrame(exTick);
+  setExPauseLabel(true);
+}
+
+function exPause() {
+  ex.playing = false;
+  if (ex.raf) cancelAnimationFrame(ex.raf);
+  ex.raf = 0;
+  chalk.stop();
+  setExPauseLabel(false);
+}
+
+function exStop() {
+  ex.playing = false;
+  if (ex.raf) cancelAnimationFrame(ex.raf);
+  ex.raf = 0;
+  chalk.stop();
+}
+
+function exDone() {
+  ex.playing = false;
+  if (ex.raf) cancelAnimationFrame(ex.raf);
+  ex.raf = 0;
+  ex.vt = ex.total;
+  exApply(ex.total);
+  chalk.stop();
+  setExPauseLabel(false);
+}
+
+function setExPauseLabel(playing) {
+  const b = $('#exPause');
+  if (!b) return;
+  b.innerHTML = playing ? ICON.pause + `<span>${t('pause')}</span>` : ICON.play + `<span>${t('resume')}</span>`;
+}
 
 /* ============ بدء التشغيل: بوابة قبل أول عرض ============ */
 applyLang(LANG, false);
