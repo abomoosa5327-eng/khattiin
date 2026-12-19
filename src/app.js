@@ -1003,7 +1003,7 @@ function wordWatch() {
   const wl = wordLayer();
   wl.ink.classList.add('show');
   wl.ink.style.clipPath = 'inset(0 0 0 100%)';
-  wl.gh.style.opacity = '0';
+  wl.gh.style.opacity = '0.16';   /* الكلمة تبان دايمًا كسطر رقيق ورا الحبر، مش لوحة فاضية لو الأنيميشن اتأخر */
   const DUR = 2400;
   const t0 = performance.now();
   cancelAnimationFrame(wordRaf);
