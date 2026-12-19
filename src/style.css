@@ -770,3 +770,6 @@ html[data-theme="dark"] .exw:nth-child(6n+6){background:#E4EEE7}
 body.ruq .exw-b,body.ruq .exw-h{font-size:27px}
 .exnone{font-family:var(--f-ui);font-size:12px;color:#6B7A62;padding:0 6px}
 .exw-h{background:none}
+
+/* بصمة البيلد في الفوتر — صغيرة وواضحة */
+.build-tag{font-family:var(--f-ui);font-size:10px;letter-spacing:.04em;opacity:.45;margin-top:6px;direction:ltr;unicode-bidi:embed}
