@@ -559,14 +559,14 @@ class Player {
     const cx0 = B && B.width ? B.x + B.width / 2 : 50, cy0 = B && B.height ? B.y + B.height / 2 : 50;
     let ux = x - cx0, uy = y - cy0;
     const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
-    for (let k = 0; k < 12; k++) {
+    for (let k = 0; k < 22; k++) {
       let hit = false;
       for (const q of this._bspots) {
-        if (Math.hypot(x - q[0], y - q[1]) < 8.6) { x += ux * 2.2; y += uy * 2.2; hit = true; }
+        if (Math.hypot(x - q[0], y - q[1]) < 12.5) { x += ux * 3; y += uy * 3; hit = true; }
       }
       if (!hit) break;
     }
-    x = clamp(x, 4, 96); y = clamp(y, 4, 96);
+    x = clamp(x, 5, 95); y = clamp(y, 5, 95);
     this._bspots.push([x, y]);
     return [x, y];
   }
@@ -683,23 +683,27 @@ class Player {
     const lines = this.segs.filter(s => !s.isDot);
     const M = this.stageCount;
     if (M && lines.length) {
+      /* النقاط عوائق: أرقام المراحل ما تتراكمش فوق النقطة */
+      for (const s0 of this.segs) if (s0.isDot && s0.dabs[0]) this._bspots.push([s0.dabs[0].cx, s0.dabs[0].cy]);
       for (let i = 0; i < lines.length; i++) {
         const s0 = Math.min(M, Math.floor(i * M / lines.length) + 1);
         let s1 = Math.min(M, Math.floor((i + 1) * M / lines.length));
         if (s1 < s0) s1 = s0;
         lines[i].stage0 = s0; lines[i].stage1 = s1;
-        const n = s1 - s0 + 1;
-        if (n > 1) {
-          for (let k = 1; k < n; k++) {
-            const target = lines[i].len * k / n;
-            let pt = lines[i].dabs[0];
-            for (const d of lines[i].dabs) { if (d.s <= target) pt = d; else break; }
-            const bp2 = this.badgeSpot(pt.cx, pt.cy);
-            this.extraBadges.push({ el: this.badge([bp2[0], bp2[1]], s0 + k, 0), stage: s0 + k });
-          }
+      }
+      /* الرقم بيتحط في نص المرحلة مش على أولها، عشان ما يقعش تحت القلم */
+      for (const s of this.segs) if (s.badge) { s.badge.remove(); s.badge = null; }
+      for (const s of this.segs) {
+        if (s.isDot || !s.stage0) continue;
+        const n = s.stage1 - s.stage0 + 1;
+        for (let k = 0; k < n; k++) {
+          const target = s.len * (k + 0.5) / n;
+          let pt = s.dabs[0];
+          for (const d of s.dabs) { if (d.s <= target) pt = d; else break; }
+          const bp2 = this.badgeSpot(pt.cx, pt.cy);
+          this.extraBadges.push({ el: this.badge([bp2[0], bp2[1]], s.stage0 + k, 0), stage: s.stage0 + k });
         }
       }
-      for (const s of this.segs) if (s.isDot && s.badge) { s.badge.remove(); s.badge = null; }
     }
     buildGhost(letter);
     this.apply(0);
