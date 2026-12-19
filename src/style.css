@@ -740,3 +740,17 @@ html.booting body{visibility:hidden}
   #view-letter .tabs .tab{padding:6px 2px;font-size:11px;gap:3px}
   #view-letter .tabs .tab-n{width:16px;height:16px;font-size:9.5px;flex:0 0 16px}
 }
+
+/* ===== لوحة «أمثلة»: ثلاث مجموعات × خمس كلمات ===== */
+.stage.ex-on .board{display:none}
+.expanel{display:none;width:100%;max-width:440px;margin:0 auto;background:#FFFFFF;border:1px solid var(--paper-edge);border-radius:var(--radius);box-shadow:0 14px 34px rgba(11,58,108,.09), inset 0 0 0 7px #FFFDF7;padding:14px 12px 16px}
+.stage.ex-on .expanel{display:block}
+html[data-theme="dark"] .expanel{background:#EFE9D6;border-color:#3B4834;box-shadow:0 14px 34px rgba(0,0,0,.55), inset 0 0 0 7px #F7F2E2}
+.exsec{margin:0 0 10px}
+.exsec-h{font-family:var(--f-ui);font-weight:700;font-size:12px;color:#6B7A62;margin:0 4px 3px}
+.exw{position:relative;line-height:1.9;text-align:right;padding:0 6px;clip-path:inset(0 0 0 0)}
+.exw-b,.exw-h{font-family:var(--f-q);font-weight:700;font-size:31px;color:#173B10;display:block;white-space:nowrap}
+.exw-h{position:absolute;top:0;right:0;left:0;padding:0 6px;color:#B82828;display:none}
+body.ruq .exw-b,body.ruq .exw-h{font-size:27px}
+.exnone{font-family:var(--f-ui);font-size:12px;color:#6B7A62;padding:0 6px}
+.exw-h{background:rgba(184,40,40,.10);border-radius:6px}

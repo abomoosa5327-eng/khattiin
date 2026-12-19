@@ -926,6 +926,10 @@ function renderControls() {
       <div class="row3">
         <button class="ctrl" id="exReplay" type="button">${ICON.replay}<span>${t('replay')}</span></button>
         <button class="ctrl" id="exPause" type="button">${ICON.pause}<span>${t('pause')}</span></button>
+        <button class="ctrl" id="exChange" type="button">${ICON.replay}<span>${t('exChange')}</span></button>
+      </div>
+      <div class="row3">
+        <button class="ctrl ${state.repeat ? 'is-on' : ''}" id="exRepeat" type="button">${ICON.replay}<span>${t(state.repeat ? 'repeatOn' : 'repeatOff')}</span></button>
       </div>
       <div class="speedbar">
         <span class="sb-title">${t('speedTitle')}</span>
@@ -936,8 +940,21 @@ function renderControls() {
         </div>
         <span class="sb-val" id="exSpeedVal">${spText(state.speed)}</span>
       </div>`;
-    $('#exReplay').onclick = () => { exStop(); ex.vt = 0; ex.ticks = {}; exApply(0); exPlay(); };
+    $('#exReplay').onclick = () => { exStop(); ex.vt = 0; exApply(0); exPlay(); };
     $('#exPause').onclick = () => { ex.playing ? exPause() : exPlay(); };
+    $('#exChange').onclick = () => {
+      exStop();
+      buildExamples(currentLetter(), ex.off + 5);
+      exPlay();
+    };
+    $('#exRepeat').onclick = () => {
+      state.repeat = !state.repeat;
+      localStorage.setItem('khattiin.repeat', state.repeat ? '1' : '0');
+      const b = $('#exRepeat');
+      b.classList.toggle('is-on', state.repeat);
+      b.innerHTML = ICON.replay + '<span>' + t(state.repeat ? 'repeatOn' : 'repeatOff') + '</span>';
+      if (state.repeat && !ex.playing) { ex.vt = 0; exApply(0); exPlay(); }
+    };
     const er = $('#exSpeed', controls);
     er.oninput = () => {
       state.speed = clamp(parseFloat(er.value) || 1, 0.2, 3);
@@ -1034,6 +1051,10 @@ function setMode(mode) {
   });
   board.classList.remove('mode-watch', 'mode-trace', 'mode-write', 'mode-examples');
   board.classList.add('mode-' + mode);
+  if (mode !== 'examples') {
+    exPanel.hidden = true;
+    exPanel.parentNode.classList.remove('ex-on');
+  }
   canvas.style.pointerEvents = (mode === 'trace' || mode === 'write') ? 'auto' : 'none';
   chalk.stop();
   ink.clear();
@@ -1049,7 +1070,9 @@ function setMode(mode) {
     if (strokeInfo) strokeInfo.hidden = true;
     glyphInk.classList.remove('show');
     drawGroup.classList.add('hide');
-    buildExamples(currentLetter());
+    exPanel.hidden = false;
+    exPanel.parentNode.classList.add('ex-on');
+    buildExamples(currentLetter(), 0);
     exPlay();
   } else {
     player.stop();
@@ -1267,6 +1290,7 @@ $('#sndBtn').onclick = () => {
   SOUND = !SOUND;
   try { localStorage.setItem('khattiin.sound', SOUND ? '1' : '0'); } catch (e) {}
   chalk.setOn(SOUND);
+  if (!SOUND) exSoundOff();
   renderSound();
   if (SOUND) chalk.tap();
 };
@@ -1355,94 +1379,82 @@ const EXAMPLES = {
   'ي': { a: 'يَد', m: 'بَيت', e: 'كُرْسِي' },
 };
 
-const exGroup = $('#exGroup');
-const ex = { rows: [], total: 0, vt: 0, playing: false, raf: 0, last: 0, ticks: {} };
+const exPanel = $('#exPanel');
+const ex = { rows: [], total: 0, vt: 0, playing: false, raf: 0, last: 0, off: 0, letter: null, ticks: {} };
+const exAudio = (function () {
+  try { const a = new Audio('audio/chalk.mp3'); a.loop = true; a.preload = 'auto'; a.volume = 0.5; return a; } catch (e) { return null; }
+})();
+function exSoundOn() { if (exAudio && SOUND && !exAudio.paused) return; if (exAudio && SOUND) { const p = exAudio.play(); if (p && p.catch) p.catch(function () {}); } }
+function exSoundOff() { if (exAudio && !exAudio.paused) exAudio.pause(); }
 
-function exFontFam() { return state.script === 'ruq' ? "'Aref Ruqaa',serif" : "'Scheherazade New',serif"; }
+function exPick(letter, pos, off) {
+  const list = ((WORD_BANK[letter.ch] || {})[pos]) || [];
+  const n = Math.min(5, list.length);
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(list[(off + i) % list.length]);
+  return out;
+}
 
-/* عدد الحروف الأساسية (من غير الحركات) لحساب مدة الكتابة */
-function exChars(w) { return (w.replace(/[\u064B-\u0652\u0670]/g, '') || '').length || 1; }
-
-function buildExamples(letter) {
-  exGroup.innerHTML = '';
-  ex.rows = []; ex.vt = 0; ex.total = 0; ex.ticks = {};
-  const data = EXAMPLES[letter.ch];
-  if (!data) return;
-  const rows = [['exStart', data.a], ['exMiddle', data.m], ['exEnd', data.e]];
-  const ys = [17, 46, 75];
-  let t0 = 320;
-  rows.forEach((r, i) => {
-    const lab = document.createElementNS(SVG_NS, 'text');
-    lab.setAttribute('class', 'exlab');
-    lab.setAttribute('x', 94); lab.setAttribute('y', ys[i] - 9);
-    lab.setAttribute('text-anchor', 'start');
-    lab.setAttribute('direction', 'rtl');
-    lab.textContent = t(r[0]);
-    const clip = document.createElementNS(SVG_NS, 'clipPath');
-    const cid = 'exclip' + i;
-    clip.setAttribute('id', cid);
-    const rect = document.createElementNS(SVG_NS, 'rect');
-    rect.setAttribute('x', 94); rect.setAttribute('y', ys[i] - 14);
-    rect.setAttribute('width', 0); rect.setAttribute('height', 24);
-    clip.appendChild(rect);
-    const wrap = document.createElementNS(SVG_NS, 'g');
-    wrap.setAttribute('clip-path', 'url(#' + cid + ')');
-    const tx = document.createElementNS(SVG_NS, 'text');
-    tx.setAttribute('class', 'exword');
-    tx.setAttribute('x', 94); tx.setAttribute('y', ys[i] + 7);
-    tx.setAttribute('text-anchor', 'start');
-    tx.setAttribute('direction', 'rtl');
-    tx.style.fontFamily = exFontFam();
-    tx.setAttribute('font-size', '30');
-    tx.textContent = String(r[1]).replace(/[\u064B-\u0652\u0670]/g, '');
-    wrap.appendChild(tx);
-    exGroup.appendChild(clip); exGroup.appendChild(lab); exGroup.appendChild(wrap);
-    /* نضبط المقاس على أرضية الصف المتاحة: ارتفاع ≤ ٢٨ وعرض ≤ ٨٨ */
-    tx.setAttribute('font-size', '22');
-    let bb = { width: 60, height: 26, y: -20 };
-    try { bb = tx.getBBox(); } catch (e) {}
-    const maxW = 88, maxH = 26;
-    const k = Math.min(1, maxW / Math.max(1, bb.width), maxH / Math.max(1, bb.height));
-    if (k < 0.99) {
-      tx.setAttribute('font-size', (22 * k).toFixed(1));
-      try { bb = tx.getBBox(); } catch (e) {}
+function buildExamples(letter, off) {
+  ex.letter = letter;
+  ex.off = off || 0;
+  const secs = [['exStart', 'a'], ['exMiddle', 'm'], ['exEnd', 'e']];
+  const plan = [];
+  let html = '';
+  for (const sec of secs) {
+    const words = exPick(letter, sec[1], ex.off);
+    html += '<div class="exsec"><div class="exsec-h">' + t(sec[0]) + '</div>';
+    if (!words.length) html += '<div class="exnone">' + t('exNone') + '</div>';
+    for (const w of words) {
+      html += '<div class="exw"><span class="exw-b">' + w + '</span><span class="exw-h" aria-hidden="true">' + w + '</span></div>';
+      plan.push(w);
     }
-    const w = Math.max(6, bb.width);
-    const dy = (ys[i] - (bb.y + bb.height / 2)).toFixed(2);
-    tx.setAttribute('transform', 'translate(0,' + dy + ')');
-    rect.setAttribute('y', (ys[i] - 15).toFixed(2));
-    rect.setAttribute('height', '30');
-    const dur = (300 + 210 * exChars(r[1]));
-    ex.rows.push({ rect: rect, w: w, start: t0, dur: dur });
-    t0 += dur + 420;
+    html += '</div>';
+  }
+  exPanel.innerHTML = html;
+  const rows = [].slice.call(exPanel.querySelectorAll('.exw'));
+  ex.rows = []; ex.ticks = {};
+  rows.forEach((row, i) => {
+    const w = plan[i];
+    const base = row.querySelector('.exw-b');
+    const hi = row.querySelector('.exw-h');
+    const idx = w.indexOf(letter.ch);
+    try {
+      if (idx >= 0 && base.firstChild) {
+        const rg = document.createRange();
+        rg.setStart(base.firstChild, idx); rg.setEnd(base.firstChild, idx + 1);
+        const br = rg.getBoundingClientRect();
+        const rr = row.getBoundingClientRect();
+        if (br.width > 0 && rr.width > 0) {
+          const leftPct = Math.max(0, (br.left - rr.left - 3) / rr.width * 100);
+          const rightPct = Math.max(0, (rr.right - br.right - 3) / rr.width * 100);
+          hi.style.clipPath = 'inset(0 ' + rightPct.toFixed(2) + '% 0 ' + leftPct.toFixed(2) + '%)';
+        }
+      }
+    } catch (e) {}
+    hi.style.display = 'block';
+    ex.rows.push({ el: row, dur: 240 + 110 * w.length, start: 0 });
   });
-  ex.total = Math.max(1, t0 - 420 + 260);
+  let t0 = 280;
+  for (const r of ex.rows) { r.start = t0; t0 += r.dur + 150; }
+  ex.total = t0 + 200;
   exApply(0);
 }
 
 function exApply(vt) {
   for (const r of ex.rows) {
     const p = clamp((vt - r.start) / r.dur, 0, 1);
-    const w = r.w * p;
-    r.rect.setAttribute('x', (94 - w).toFixed(2));
-    r.rect.setAttribute('width', w.toFixed(2));
+    r.el.style.clipPath = p >= 1 ? '' : 'inset(0 0 0 ' + ((1 - p) * 100).toFixed(2) + '%)';
   }
 }
 
-function exSound(dt) {
-  if (!chalk.on || !chalk.unlocked) return;
-  let active = null;
+function exSound() {
+  let active = false;
   for (let i = 0; i < ex.rows.length; i++) {
     const r = ex.rows[i];
-    if (ex.vt >= r.start && ex.vt <= r.start + r.dur) { active = i; break; }
+    if (ex.vt >= r.start && ex.vt <= r.start + r.dur) { active = true; break; }
   }
-  for (let i = 0; i < ex.rows.length; i++) {
-    const r = ex.rows[i];
-    if (ex.vt >= r.start && !ex.ticks[i]) { ex.ticks[i] = 1; chalk.dotTick(); }
-  }
-  if (active === null) { chalk.stop(); return; }
-  chalk.start();
-  chalk.level(clamp((dt / 26) * state.speed, 0, 1));
+  if (active && ex.playing) exSoundOn(); else exSoundOff();
 }
 
 function exTick(now) {
@@ -1452,14 +1464,14 @@ function exTick(now) {
   ex.vt += dt * state.speed;
   if (ex.vt >= ex.total) { exDone(); return; }
   exApply(ex.vt);
-  exSound(dt);
+  exSound();
   ex.raf = requestAnimationFrame(exTick);
 }
 
 function exPlay() {
   if (!ex.rows.length) return;
   if (ex.playing) return;
-  if (ex.vt >= ex.total) { ex.vt = 0; ex.ticks = {}; }
+  if (ex.vt >= ex.total) { ex.vt = 0; exApply(0); }
   ex.playing = true;
   ex.last = performance.now();
   ex.raf = requestAnimationFrame(exTick);
@@ -1470,7 +1482,7 @@ function exPause() {
   ex.playing = false;
   if (ex.raf) cancelAnimationFrame(ex.raf);
   ex.raf = 0;
-  chalk.stop();
+  exSoundOff();
   setExPauseLabel(false);
 }
 
@@ -1478,7 +1490,7 @@ function exStop() {
   ex.playing = false;
   if (ex.raf) cancelAnimationFrame(ex.raf);
   ex.raf = 0;
-  chalk.stop();
+  exSoundOff();
 }
 
 function exDone() {
@@ -1487,14 +1499,21 @@ function exDone() {
   ex.raf = 0;
   ex.vt = ex.total;
   exApply(ex.total);
-  chalk.stop();
+  exSoundOff();
   setExPauseLabel(false);
+  if (state.repeat && state.mode === 'examples') {
+    clearTimeout(ex.loopT);
+    ex.loopT = setTimeout(function () {
+      if (!state.repeat || state.mode !== 'examples') return;
+      ex.vt = 0; exApply(0); exPlay();
+    }, 900);
+  }
 }
 
 function setExPauseLabel(playing) {
   const b = $('#exPause');
   if (!b) return;
-  b.innerHTML = playing ? ICON.pause + `<span>${t('pause')}</span>` : ICON.play + `<span>${t('resume')}</span>`;
+  b.innerHTML = playing ? ICON.pause + '<span>' + t('pause') + '</span>' : ICON.play + '<span>' + t('resume') + '</span>';
 }
 
 /* ============ بدء التشغيل: بوابة قبل أول عرض ============ */
