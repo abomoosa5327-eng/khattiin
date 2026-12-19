@@ -47,7 +47,8 @@ const state = {
   pen: localStorage.getItem('khattiin.pen') || 'qalam',
   modelOn: true,
   form: 'iso',
-  script: localStorage.getItem('khattiin.script') || 'naskh',
+  word: null,
+  script: localStorage.getItem('khattiin.script') || 'ruq',
   repeat: localStorage.getItem('khattiin.repeat') !== '0',
 };
 
@@ -434,7 +435,21 @@ function scriptSrc(L) {
   return { text: connectedText(L), fs: L.con.fs, x: L.con.x, y: L.con.y, dabs: L.con.dabs || [], starts: L.con.starts || [], fill: L.con.fill || null };
 }
 
+/* ====== وضع الكلمة: أي كلمة في «أمثلة» تفتح المراحل الأربعة بنفس الخط ====== */
+function wordSpec(word) {
+  const f = scriptFont();
+  const c = document.createElement('canvas').getContext('2d');
+  c.font = '100px ' + f;
+  const m = c.measureText(word);
+  const asc = m.actualBoundingBoxAscent || 72;
+  const desc = m.actualBoundingBoxDescent || 24;
+  const w100 = m.width || 100;
+  const fs = Math.min(84 / w100 * 100, 58 / (asc + desc) * 100);
+  return { text: word, fontSize: fs, x: 50, y: 50 + (asc - desc) / 2 * fs / 100 };
+}
+
 function glyphSpec(L) {
+  if (state.word) return wordSpec(state.word);
   const s = scriptSrc(L);
   return { text: s.text, fontSize: s.fs, x: s.x, y: s.y };
 }
@@ -443,6 +458,7 @@ function buildGhost(letter) {
   const g = document.getElementById('ghostGroup');
   if (!g) return;
   g.innerHTML = '';
+  if (state.word) return;
   const src = scriptSrc(letter);
   for (const st of (src.dabs || [])) {
     for (const [x, y, r] of st) {
@@ -465,6 +481,32 @@ function spText(v) {
   return (LANG === 'es' ? s.replace('.', ',') : s) + '×';
 }
 
+function orderStrokes(script, id, form, dabs, starts) {
+  let spec = null;
+  try {
+    if (typeof STROKE_ORDER !== 'undefined' && STROKE_ORDER[script]) {
+      const per = STROKE_ORDER[script][id];
+      if (per) spec = per[form] || per.con || per.iso || null;
+    }
+  } catch (e) { spec = null; }
+  if (!spec || !spec.length) return { dabs, starts };
+  const used = {}; const out = []; const st = [];
+  for (const s of spec) {
+    const i = (typeof s === 'number') ? s : s.i;
+    if (i == null || i < 0 || i >= dabs.length || used[i]) continue;
+    used[i] = 1;
+    const pts = dabs[i].slice();
+    if (s && s.rev) pts.reverse();
+    out.push(pts);
+    st.push((s && s.start) ? s.start.slice() : (starts[i] || [pts[0][0], pts[0][1]]));
+  }
+  for (let i = 0; i < dabs.length; i++) {
+    if (used[i]) continue;
+    out.push(dabs[i]);
+    st.push(starts[i] || [dabs[i][0][0], dabs[i][0][1]]);
+  }
+  return { dabs: out, starts: st };
+}
 class Player {
   constructor() {
     this.segs = []; this.total = 0; this.vt = 0;
@@ -516,6 +558,7 @@ class Player {
     marksGroup.appendChild(g);
     return g;
   }
+/* ترتيب الضربات: يقرأ جدول strokes.js لو فيه مدخل للحرف، وإلا يرجّع البيانات كما هي. */
   build(letter) {
     this.stop();
     drawGroup.innerHTML = '';
@@ -527,8 +570,9 @@ class Player {
     this.segs = []; this.total = 0; this.vt = 0; this.dotsPlayed = {};
     this._bspots = []; this.inkBox = null;
     const src = scriptSrc(letter);
-    const dabs = src.dabs || [];
-    const starts = src.starts || [];
+    const ord = orderStrokes(state.script, letter.id, state.form, src.dabs || [], src.starts || []);
+    const dabs = ord.dabs;
+    const starts = ord.starts;
     /* الرقعة: الحبر هو محيط الخط المرجعي نفسه (نص SVG بالخط)، والكشف بقناع
        من دوائر القلم ماشي على ترتيب الضربات — الشكل مطابق للخط والحركة تعليمية. */
     let maskG = null;
@@ -771,6 +815,7 @@ function dilateMask(arr, N, R) {
 /* ============ نموذج الحرف للتقييم ============ */
 let model = null;
 function buildModel(letter) {
+  if (state.word) return buildModelWord(state.word);
   const N = 150;
   const off = document.createElement('canvas');
   off.width = N; off.height = N;
@@ -893,6 +938,99 @@ function buildModel(letter) {
   model = { N, grid, dil, dilTol, count, body, dots, baseCover, basePrec };
 }
 
+/* نموذج الكلمة: نرسمها بخط السكربت نفسه على كانفس 150×150، فالتقييم يقيس
+   على نفس الشكل اللي المتعلّم شايفه، من غير أي بيانات ضربات. */
+function buildModelWord(word) {
+  const N = 150, sc = N / 100;
+  const off = document.createElement('canvas');
+  off.width = N; off.height = N;
+  const ctx = off.getContext('2d', { willReadFrequently: true });
+  const sp = wordSpec(word);
+  ctx.clearRect(0, 0, N, N);
+  ctx.fillStyle = '#000';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = sp.fontSize * sc + 'px ' + scriptFont();
+  ctx.fillText(word, sp.x * sc, sp.y * sc);
+  const data = ctx.getImageData(0, 0, N, N).data;
+  const grid = new Uint8Array(N * N);
+  let count = 0;
+  for (let i = 0; i < N * N; i++) if (data[i * 4 + 3] > 60) { grid[i] = 1; count++; }
+  const dil = dilateMask(grid, N, 2);
+  const dilTol = dilateMask(grid, N, 4);
+  model = { N, grid, dil, dilTol, count, body: grid, dots: [], baseCover: 0.92, basePrec: 0.95 };
+}
+
+/* شاهد للكلمة: كشف تدريجي من اليمين للشمال — عرض الكلمة وهي بتتكتب، من غير
+   ادّعاء ترتيب ضربات. */
+let wordRaf = 0;
+/* طبقة الكلمة: عنصرا نص مستقلان عن نص الحرف (اللي بيتخفي بالـCSS) */
+function wordLayer() {
+  const bg = document.getElementById('boardGroup');
+  let ink = document.getElementById('wordInk');
+  let gh = document.getElementById('wordGhost');
+  if (!ink) {
+    gh = document.createElementNS(SVG_NS, 'text');
+    gh.setAttribute('id', 'wordGhost'); gh.setAttribute('class', 'wtext ghost');
+    ink = document.createElementNS(SVG_NS, 'text');
+    ink.setAttribute('id', 'wordInk'); ink.setAttribute('class', 'wtext ink');
+    bg.appendChild(gh); bg.appendChild(ink);
+  }
+  const sp = wordSpec(state.word || '');
+  for (const el of [gh, ink]) {
+    el.textContent = sp.text;
+    el.setAttribute('x', sp.x);
+    el.setAttribute('y', sp.y);
+    el.style.fontSize = sp.fontSize.toFixed(2) + 'px';
+  }
+  return { ink, gh };
+}
+
+function wordWatch() {
+  const svg = document.getElementById('board');
+  let cp = document.getElementById('wordClip');
+  if (!cp) {
+    const defs = svg.querySelector('defs') || svg.insertBefore(document.createElementNS(SVG_NS, 'defs'), svg.firstChild);
+    cp = document.createElementNS(SVG_NS, 'clipPath');
+    cp.setAttribute('id', 'wordClip');
+    const r = document.createElementNS(SVG_NS, 'rect');
+    r.setAttribute('id', 'wordRect');
+    r.setAttribute('y', '0'); r.setAttribute('height', '100');
+    cp.appendChild(r);
+    defs.appendChild(cp);
+  }
+  const rect = document.getElementById('wordRect');
+  const wl = wordLayer();
+  wl.ink.classList.add('show');
+  wl.ink.style.clipPath = 'inset(0 0 0 100%)';
+  wl.gh.style.opacity = '0';
+  const DUR = 2400;
+  const t0 = performance.now();
+  cancelAnimationFrame(wordRaf);
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / DUR);
+    const e = p < 0.15 ? p / 0.15 * 0.08 : 0.08 + (p - 0.15) / 0.85 * 0.92;
+    wl.ink.style.clipPath = 'inset(0 0 0 ' + ((1 - e) * 100).toFixed(1) + '%)';
+    if (p < 1) { wordRaf = requestAnimationFrame(step); return; }
+    if (state.repeat) { setTimeout(() => { if (state.word && state.mode === 'watch' && state.repeat) wordWatch(); }, 900); }
+  };
+  wordRaf = requestAnimationFrame(step);
+}
+function stopWordWatch() {
+  cancelAnimationFrame(wordRaf);
+  const ink = document.getElementById('wordInk');
+  const gh = document.getElementById('wordGhost');
+  if (ink) { ink.style.clipPath = ''; ink.removeAttribute('clip-path'); ink.classList.remove('show'); }
+  if (gh) gh.style.opacity = '';
+}
+
+/* فتح كلمة من «أمثلة» في نفس لوحة الحرف بالمراحل الأربعة */
+function openWord(word) {
+  state.word = word;
+  state.mode = 'watch';
+  openLetter(state.idx);
+}
+
 function evaluate() {
   if (!model) return;
   if (ink.isEmpty()) {
@@ -1008,8 +1146,14 @@ function renderControls() {
         </div>
         <span class="sb-val" id="speedVal">${spText(state.speed)}</span>
       </div>`;
-    $('#replayBtn').onclick = () => { player.build(currentLetter()); player.play(); };
-    $('#pauseBtn').onclick = () => { player.playing ? player.pause() : player.play(); };
+    $('#replayBtn').onclick = () => {
+      if (state.word) { wordWatch(); return; }
+      player.build(currentLetter()); player.play();
+    };
+    $('#pauseBtn').onclick = () => {
+      if (state.word) { cancelAnimationFrame(wordRaf); return; }
+      player.playing ? player.pause() : player.play();
+    };
     $('#repeatBtn').onclick = () => {
       state.repeat = !state.repeat;
       localStorage.setItem('khattiin.repeat', state.repeat ? '1' : '0');
@@ -1165,9 +1309,11 @@ function setMode(mode) {
   exStop();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
-    player.build(currentLetter());
-    player.play();
+    if (state.word) { player.stop(); wordWatch(); }
+    else { stopWordWatch(); player.build(currentLetter()); player.play(); }
   } else if (mode === 'examples') {
+    stopWordWatch();
+    state.word = null;
     player.stop();
     pen.style.opacity = '0';
     penTrail.style.opacity = '0';
@@ -1180,6 +1326,12 @@ function setMode(mode) {
     exPlay();
   } else {
     player.stop();
+    stopWordWatch();
+    if (state.word) {
+      wordLayer();
+      const wg = document.getElementById('wordGhost');
+      if (wg) wg.style.opacity = (mode === 'trace') ? '' : '0';
+    }
     pen.style.opacity = '0';
     penTrail.style.opacity = '0';
     if (strokeInfo) strokeInfo.hidden = true;
@@ -1203,15 +1355,23 @@ function openLetter(i) {
   viewLetter.hidden = false;
   backBtn.hidden = false;
   $('#letterTitle').textContent = L.name;
-  $('#letterChip').textContent = L.ch;
+  $('#letterChip').textContent = state.word || L.ch;
   const subEl0 = $('#letterSub');
   if (subEl0) subEl0.textContent = letterSubText();
   const spec = glyphSpec(L);
   const bg = document.getElementById('boardGroup');
-  if (bg) bg.setAttribute('transform', state.form === 'con'
-    ? 'translate(50,50) scale(0.86) translate(-50,-50)'
-    : 'translate(50,50) scale(0.58) translate(-50,-50)');
+  if (bg) bg.setAttribute('transform', state.word
+    ? 'translate(0,0)'
+    : (state.form === 'con'
+      ? 'translate(50,50) scale(0.86) translate(-50,-50)'
+      : 'translate(50,50) scale(0.58) translate(-50,-50)'));
   buildGhost(L);
+  if (!state.word) {
+    for (const id of ['wordInk', 'wordGhost']) {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = ''; el.classList.remove('show'); }
+    }
+  }
   for (const el of [glyphInk, glyphGhost, clipText]) {
     el.textContent = spec.text;
     el.style.fontSize = spec.fontSize.toFixed(2) + 'px';
@@ -1336,15 +1496,36 @@ function route() {
 }
 
 /* ============ الشبكة ============ */
+function syncScriptUI() {
+  document.body.classList.toggle('ruq', state.script === 'ruq');
+  $$('.segbtn').forEach(b => {
+    const on = b.dataset.script === state.script;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  $$('.sbtn').forEach(b => b.classList.toggle('is-on', b.dataset.script === state.script));
+}
+
+function setScript(sc) {
+  if (state.script === sc) return;
+  state.script = sc;
+  localStorage.setItem('khattiin.script', sc);
+  syncScriptUI();
+  buildGrid();
+  if (!viewLetter.hidden) openLetter(state.idx);
+}
+
 function buildGrid() {
   const grid = $('#lettersGrid');
+  syncScriptUI();
   grid.innerHTML = '';
   for (const L of LETTERS) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'lcard';
     b.setAttribute('aria-label', t('letterCardAria', { name: L.name }));
-    const conn = L.connect ? `ـ${L.ch}ـ` : `ـ${L.ch}`;
+    let conn = L.connect ? `ـ${L.ch}ـ` : `ـ${L.ch}`;
+    if (state.script === 'ruq' && typeof CON2 !== 'undefined' && CON2.ruq && CON2.ruq[L.id]) conn = CON2.ruq[L.id].text;
     b.innerHTML = `<span class="gl">${L.ch}</span><span class="gl-conn">${conn}</span><span class="nm">${L.name}</span>`;
     b.onclick = () => { location.hash = 'letter/' + L.id; };
     grid.appendChild(b);
@@ -1358,12 +1539,8 @@ $$('.fbtn').forEach(b => b.onclick = () => {
   state.form = b.dataset.form;
   openLetter(state.idx);
 });
-$$('.sbtn').forEach(b => b.onclick = () => {
-  if (state.script === b.dataset.script) return;
-  state.script = b.dataset.script;
-  localStorage.setItem('khattiin.script', state.script);
-  openLetter(state.idx);
-});
+$$('.sbtn').forEach(b => b.onclick = () => setScript(b.dataset.script));
+$$('.segbtn').forEach(b => b.onclick = () => setScript(b.dataset.script));
 $('#prevLetter').onclick = () => { location.hash = 'letter/' + LETTERS[(state.idx - 1 + LETTERS.length) % LETTERS.length].id; };
 $('#nextLetter').onclick = () => { location.hash = 'letter/' + LETTERS[(state.idx + 1) % LETTERS.length].id; };
 backBtn.onclick = () => { location.hash = ''; };
@@ -1521,7 +1698,7 @@ function buildExamples(letter, off) {
     html += '<div class="exsec"><div class="exsec-h">' + t(sec[0]) + '</div><div class="exlist">';
     if (!words.length) html += '<div class="exnone">' + t('exNone') + '</div>';
     for (const w of words) {
-      html += '<div class="exw"><span class="exw-in"><span class="exw-b">' + w + '</span><span class="exw-h" aria-hidden="true">' + w + '</span></span></div>';
+      html += '<div class="exw" role="button" tabindex="0" data-word="' + w + '" aria-label="' + w + '"><span class="exw-in"><span class="exw-b">' + w + '</span><span class="exw-h" aria-hidden="true">' + w + '</span></span></div>';
       plan.push(w); posPlan.push(sec[1]);
     }
     html += '</div></div>';
@@ -1565,7 +1742,9 @@ function buildExamples(letter, off) {
       }
     } catch (e) {}
     hi.style.display = 'block';
-    ex.rows.push({ el: inner, card: row, dur: 240 + 110 * w.length, start: 0, w: ir.width, trig: trig });
+    row.onclick = () => openWord(w);
+    row.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openWord(w); } };
+    ex.rows.push({ el: inner, card: row, hi: hi, dur: 240 + 110 * w.length, start: 0, w: ir.width, trig: trig });
   });
   let t0 = 280;
   for (const r of ex.rows) { r.start = t0; t0 += r.dur + 150; }
@@ -1607,9 +1786,12 @@ function exFit() {
 }
 
 function exApply(vt) {
+  /* الكلمة ظاهرة دايمًا: الكشف بقى على طبقة التلوين الحمرا بس، فلو الأنيميشن
+     اتأخر أو وقف مفيش كلمة مختفية. */
   for (const r of ex.rows) {
+    r.el.style.clipPath = '';
     const p = clamp((vt - r.start) / r.dur, 0, 1);
-    r.el.style.clipPath = p >= 1 ? '' : 'inset(0 0 0 ' + ((1 - p) * 100).toFixed(2) + '%)';
+    if (r.hi) r.hi.style.opacity = p > 0 ? '1' : '0';
   }
 }
 

@@ -6,7 +6,9 @@
 <meta name="theme-color" content="#24591C">
 <title>خطِّين — تعلّم كتابة الحروف العربية بالنسخ والرُّقعة</title>
 <meta name="description" id="metaDesc" content="خطِّين: تعلّم كتابة الحروف العربية بخطَّي النسخ والرُّقعة — شاهد الحرف يُكتب بترتيب ضرباته، تتبّع بيدك، ثم اكتب بنفسك.">
-<link rel="icon" href="icon-512.png" type="image/png" sizes="256x256">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="favicon-64.png" type="image/png" sizes="64x64">
+<link rel="icon" href="icon-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="خطِّين">
@@ -21,7 +23,7 @@
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/Tajawal-Regular.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/Tajawal-Bold.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/Lalezar-Regular.woff2">
-<link rel="preload" as="image" href="logo.png">
+<link rel="preload" as="image" href="logo-mark.png">
 <script>try{document.documentElement.classList.add("booting");setTimeout(function(){document.documentElement.classList.remove("booting");},2500);}catch(e){}</script>
 <script>try{var kth=localStorage.getItem("khattiin.theme");if(kth!=="dark"&&kth!=="light"){kth="light";}document.documentElement.setAttribute("data-theme",kth);}catch(e){}</script>
 <link rel="stylesheet" href="style.css?v=b2026-12-19-1201">
@@ -53,7 +55,8 @@
   </div>
 
   <a class="brand" href="#home" aria-label="خطِّين — الصفحة الرئيسية" data-i18n-aria="brandAria">
-    <img class="brand-logo" src="logo.png" alt="خطِّين — النسخ والرُّقعة" width="480" height="342">
+    <img class="brand-logo brand-logo-d" src="logo-mark.png" alt="خطِّين — النسخ والرُّقعة" width="563" height="399">
+    <img class="brand-logo brand-logo-l" src="logo-mark-light.png" alt="" aria-hidden="true" width="563" height="399">
   </a>
 
   <button class="backbtn" id="backBtn" type="button" aria-label="العودة إلى الحروف" data-i18n-aria="back" hidden>
@@ -78,13 +81,17 @@
 
     <div class="grid-head">
       <h2 class="section-title" data-i18n="lettersTitle">حروف الهجاء</h2>
+      <div class="scriptseg" id="scriptSeg" role="group" aria-label="نوع الخط" data-i18n-aria="scriptAria">
+        <button class="segbtn" type="button" data-script="naskh" data-i18n="naskh">النسخ</button>
+        <button class="segbtn" type="button" data-script="ruq" data-i18n="ruqah">الرُّقعة</button>
+      </div>
       <span class="section-note" data-i18n="lettersNote">٢٨ حرفًا</span>
     </div>
     <div class="letters" id="lettersGrid"></div>
 
     <div class="footer-brands">
       <a class="fbrand" id="fbrandKhattiin" href="https://t.me/kaatayn" target="_blank" rel="noopener">
-        <span class="fbrand-plate"><img src="logo.png" alt="خطِّين" width="480" height="342"></span>
+        <span class="fbrand-plate"><img src="logo-mark.png" alt="خطِّين" width="563" height="399"></span>
         <b data-i18n="khattiinName">منصة خطِّين (النسخ والرُّقعة)</b>
         <span class="fbrand-cta">
           <svg class="tg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.04 15.51l-.37 5.2c.53 0 .76-.23 1.03-.5l2.48-2.37 5.14 3.77c.94.52 1.61.25 1.86-.87l3.37-15.78c.3-1.4-.51-1.95-1.44-1.6L1.13 9.7c-1.36.53-1.34 1.29-.23 1.63l4.94 1.54L17.4 6.2c.54-.36 1.04-.16.63.2z"/></svg>
@@ -187,6 +194,7 @@
 <script src="words.js?v=b2026-12-19-1201"></script>
 <script src="letters.js?v=b2026-12-19-1201"></script>
 <script src="con2.js?v=b2026-12-19-1201"></script>
-<script src="app.js?v=b2026-12-19-1201"></script>
+<script src="strokes.js?v=b2026-12-19-1300"></script>
+<script src="app.js?v=b2026-12-19-1300"></script>
 </body>
 </html>
