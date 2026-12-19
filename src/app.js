@@ -507,6 +507,35 @@ function orderStrokes(script, id, form, dabs, starts) {
   }
   return { dabs: out, starts: st };
 }
+/* إزالة الرجوع على نفس الجزء (hairpin): لو القلم رجع قريب من نقطة عدّها،
+   القوس اللي عمله بيتشال. بيستخدم بس للحروف اللي اتأكد إن مسارها خط واحد
+   من غير أي رجوع في المصدر — عشان ما يمسحش طوق حقيقي زي طاق الميم والطاء. */
+function deloop(pts, eps) {
+  if (!pts || pts.length < 6) return pts;
+  const out = [];
+  for (const p of pts) {
+    out.push(p);
+    let cut = -1;
+    for (let j = out.length - 4; j >= 0; j--) {
+      const d = Math.hypot(p[0] - out[j][0], p[1] - out[j][1]);
+      if (d < eps) { cut = j; break; }
+    }
+    if (cut >= 0) out.length = cut + 1;
+  }
+  return out;
+}
+const DELOOP = { naskh: { jeem: 1 }, ruq: {} };
+
+/* عدد المراحل المطبوع في الكراسة — النقاط مش مراحل.
+   ج ح خ في الرقعة: المصدر مش بيرقّم، فبلا رقم. */
+const NO_ORDER = { ruq: { jeem: 1, hah: 1, khah: 1 } };
+function stageCountOf(script, id) {
+  try {
+    if (typeof STAGES !== 'undefined' && STAGES[script] && typeof STAGES[script][id] === 'number') return STAGES[script][id];
+  } catch (e) {}
+  return null;
+}
+
 class Player {
   constructor() {
     this.segs = []; this.total = 0; this.vt = 0;
@@ -515,18 +544,16 @@ class Player {
   stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); chalk.stop(); }
   badgeSpot(x, y) {
     const B = this.inkBox;
-    const m = 9.5;
-    if (B && B.width > 0) {
-      const cx = B.x + B.width / 2, cy = B.y + B.height / 2;
+    /* الرقم يفضل ملزوق في الحرف: خروجه بره مساحة الرسم كان بيزحّم الأرقام على حرف الكارت */
+    const bx0 = (B && B.width > 0) ? B.x : 6, by0 = (B && B.height > 0) ? B.y : 6;
+    const bx1 = (B && B.width > 0) ? B.x + B.width : 94, by1 = (B && B.height > 0) ? B.y + B.height : 94;
+    {
+      const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
       let dx = x - cx, dy = y - cy;
       const L = Math.hypot(dx, dy) || 1;
       dx /= L; dy /= L;
-      let t = 0;
-      while (t < 160) {
-        const px = x + dx * t, py = y + dy * t;
-        if (px < B.x - m || px > B.x + B.width + m || py < B.y - m || py > B.y + B.height + m) { x = px; y = py; break; }
-        t += 0.5;
-      }
+      x = clamp(x + dx * 6.5, bx0 - 5, bx1 + 5);
+      y = clamp(y + dy * 6.5, by0 - 5, by1 + 5);
     }
     this._bspots = this._bspots || [];
     const cx0 = B && B.width ? B.x + B.width / 2 : 50, cy0 = B && B.height ? B.y + B.height / 2 : 50;
@@ -568,7 +595,7 @@ class Player {
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
     this.segs = []; this.total = 0; this.vt = 0; this.dotsPlayed = {};
-    this._bspots = []; this.inkBox = null;
+    this._bspots = []; this.inkBox = null; this.extraBadges = [];
     const src = scriptSrc(letter);
     const ord = orderStrokes(state.script, letter.id, state.form, src.dabs || [], src.starts || []);
     const dabs = ord.dabs;
@@ -650,6 +677,30 @@ class Player {
       t += seg.dur + GAP;
     }
     this.total = Math.max(1, t - GAP + 280);
+    /* ترقيم المراحل: الرقم المعروض رقم مرحلة من الكراسة، مش رقم ضربة */
+    this.stageCount = stageCountOf(state.script, letter.id);
+    this.noOrder = !!(NO_ORDER[state.script] && NO_ORDER[state.script][letter.id]);
+    const lines = this.segs.filter(s => !s.isDot);
+    const M = this.stageCount;
+    if (M && lines.length) {
+      for (let i = 0; i < lines.length; i++) {
+        const s0 = Math.min(M, Math.floor(i * M / lines.length) + 1);
+        let s1 = Math.min(M, Math.floor((i + 1) * M / lines.length));
+        if (s1 < s0) s1 = s0;
+        lines[i].stage0 = s0; lines[i].stage1 = s1;
+        const n = s1 - s0 + 1;
+        if (n > 1) {
+          for (let k = 1; k < n; k++) {
+            const target = lines[i].len * k / n;
+            let pt = lines[i].dabs[0];
+            for (const d of lines[i].dabs) { if (d.s <= target) pt = d; else break; }
+            const bp2 = this.badgeSpot(pt.cx, pt.cy);
+            this.extraBadges.push({ el: this.badge([bp2[0], bp2[1]], s0 + k, 0), stage: s0 + k });
+          }
+        }
+      }
+      for (const s of this.segs) if (s.isDot && s.badge) { s.badge.remove(); s.badge = null; }
+    }
     buildGhost(letter);
     this.apply(0);
   }
@@ -674,8 +725,17 @@ class Player {
       else this.inkEl.setAttribute('mask', this.inkMask);
     }
     let active = this.segs.find(s => vt >= s.start && vt <= s.start + s.dur);
+    if (this.extraBadges && this.extraBadges.length) {
+      let cur = null;
+      if (active) cur = this.stageAt(active, clamp((vt - active.start) / active.dur, 0, 1));
+      if (cur == null) cur = (vt >= this.total) ? 99 : 1;
+      for (const b of this.extraBadges) {
+        b.el.setAttribute('class', 'smark' + (b.stage === cur ? ' is-on' : (b.stage < cur ? ' is-done' : ' is-next')));
+      }
+    }
     if (!active && this.segs.length && vt < this.segs[0].start) active = this.segs[0];
     for (const s of this.segs) {
+      if (!s.badge) continue;
       const done = vt > s.start + s.dur;
       const early = active === s && (vt - s.start) < s.dur * 0.12;
       s.badge.setAttribute('class', 'smark' + (active === s ? (early ? ' is-on' : ' is-on is-fade') : (done ? ' is-done' : ' is-next')));
@@ -706,22 +766,34 @@ class Player {
       pts.push(pen.getAttribute('cx') + ',' + pen.getAttribute('cy'));
       penTrail.setAttribute('points', pts.join(' '));
       penTrail.style.opacity = active.dabs.length > 1 ? '0.9' : '0';
-      this.label(vt < this.segs[0].start ? 1 : active.idx + 1);
+      const stg = active.isDot ? this.lastN : (vt < this.segs[0].start ? this.stageAt(active, 0) : this.stageAt(active, p));
+      this.label(stg);
     } else {
       pen.style.opacity = '0';
       penTrail.style.opacity = '0';
-      if (vt > 0) this.label(null);
+      /* في الوقفة بين ضربة وضربة الرقم يفضل زي ما هو، ما يتحولش لـ«خلص» قبل الآخر */
+      if (vt > 0) this.label(vt >= this.total ? null : this.lastN);
     }
   }
+  /* رقم المرحلة الحالية داخل الضربة (النقاط مش مراحل) */
+  stageAt(seg, p) {
+    const M = this.stageCount;
+    if (!M || !seg || seg.isDot || !seg.stage0) return null;
+    const n = seg.stage1 - seg.stage0 + 1;
+    const k = clamp(Math.floor(clamp(p, 0, 0.999) * n), 0, n - 1);
+    return seg.stage0 + k;
+  }
   label(n) {
-    this.lastN = n;
+    if (n != null) this.lastN = n;
     if (!strokeInfo) return;
-    const total = this.segs.length;
-    if (!total) { strokeInfo.hidden = true; return; }
+    const M = this.stageCount || this.segs.filter(s => !s.isDot).length;
+    if (!M) { strokeInfo.hidden = true; return; }
     strokeInfo.hidden = false;
-    strokeInfo.innerHTML = n
-      ? `<b>${t('strokeN', { n: num(n) })}</b> ${t('strokeOfM', { m: num(total) })}`
-      : t('strokesDone', { n: num(total) });
+    let txt = n
+      ? `<b>${t('stageN', { n: num(n) })}</b> ${t('strokeOfM', { m: num(M) })}`
+      : t(this.stageCount ? 'stagesDone' : 'strokesDone', { n: num(M) });
+    if (this.noOrder) txt += ' <span class="noorder">' + t('noStageOrder') + '</span>';
+    strokeInfo.innerHTML = txt;
   }
   tick(now) {
     if (!this.playing) return;
@@ -783,7 +855,7 @@ class Player {
     pen.style.opacity = '0';
     penTrail.style.opacity = '0';
     drawGroup.classList.remove('hide');
-    for (const s of this.segs) s.badge.setAttribute('class', 'smark is-done');
+    for (const s of this.segs) if (s.badge) s.badge.setAttribute('class', 'smark is-done');
     if (strokeInfo) { strokeInfo.hidden = false; strokeInfo.innerHTML = t('letterDone'); }
     setPauseLabel(false);
     if (state.repeat && state.mode === 'watch') {
@@ -964,6 +1036,7 @@ function buildModelWord(word) {
 /* شاهد للكلمة: كشف تدريجي من اليمين للشمال — عرض الكلمة وهي بتتكتب، من غير
    ادّعاء ترتيب ضربات. */
 let wordRaf = 0;
+let wordLoopT = 0;
 /* طبقة الكلمة: عنصرا نص مستقلان عن نص الحرف (اللي بيتخفي بالـCSS) */
 function wordLayer() {
   const bg = document.getElementById('boardGroup');
@@ -1012,12 +1085,13 @@ function wordWatch() {
     const e = p < 0.15 ? p / 0.15 * 0.08 : 0.08 + (p - 0.15) / 0.85 * 0.92;
     wl.ink.style.clipPath = 'inset(0 0 0 ' + ((1 - e) * 100).toFixed(1) + '%)';
     if (p < 1) { wordRaf = requestAnimationFrame(step); return; }
-    if (state.repeat) { setTimeout(() => { if (state.word && state.mode === 'watch' && state.repeat) wordWatch(); }, 900); }
+    if (state.repeat) { clearTimeout(wordLoopT); wordLoopT = setTimeout(() => { if (state.word && state.mode === 'watch' && state.repeat) wordWatch(); }, 900); }
   };
   wordRaf = requestAnimationFrame(step);
 }
 function stopWordWatch() {
   cancelAnimationFrame(wordRaf);
+  clearTimeout(wordLoopT);
   const ink = document.getElementById('wordInk');
   const gh = document.getElementById('wordGhost');
   if (ink) { ink.style.clipPath = ''; ink.removeAttribute('clip-path'); ink.classList.remove('show'); }
@@ -1290,6 +1364,18 @@ function applyLang(lang, save) {
 /* ============ التنقل ============ */
 function currentLetter() { return LETTERS[state.idx]; }
 
+/* إيقاف كل شيء في مرة واحدة: العرض، الأمثلة، الكلمة، صوت الطباشير، والمؤقتات.
+   كل انتقال بينده عليها، فمافيش صوت بيفضل شغال ولا حركة بتتراكم. */
+function hardStop() {
+  try { player.stop(); } catch (e) {}
+  try { exStop(); } catch (e) {}
+  try { stopWordWatch(); } catch (e) {}
+  clearTimeout(player.loopT);
+  clearTimeout(wordLoopT);
+  try { clearTimeout(ex.loopT); } catch (e) {}
+  chalk.stop();
+}
+
 function setMode(mode) {
   state.mode = mode;
   $$('.tab').forEach(t => {
@@ -1304,9 +1390,8 @@ function setMode(mode) {
     exPanel.parentNode.classList.remove('ex-on');
   }
   canvas.style.pointerEvents = (mode === 'trace' || mode === 'write') ? 'auto' : 'none';
-  chalk.stop();
+  hardStop();
   ink.clear();
-  exStop();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
     if (state.word) { player.stop(); wordWatch(); }
@@ -1338,7 +1423,42 @@ function setMode(mode) {
     glyphInk.classList.remove('show');
     drawGroup.classList.add('hide');
   }
+  showGhostFor(mode);
+  fitBoard();
   renderControls();
+}
+
+/* النموذج الباهت في «تتبّع»: لازم يبان — كان مخفي بالكامل فالكارت يبان فاضي */
+function showGhostFor(mode) {
+  const gg = document.getElementById('ghostGroup');
+  const on = mode === 'trace' && state.modelOn !== false;
+  /* الحبر المرسوم يختفي في «تتبّع» و«اكتب» — بالستايل المباشر، لأن كلاس .hide
+     كان مش بيوصل في بعض الحالات فالكارت يبان فيه الحرف كامل بدل النموذج الباهت */
+  const hidden = (mode === 'trace' || mode === 'write');
+  if (drawGroup) { drawGroup.style.display = hidden ? 'none' : ''; drawGroup.style.opacity = hidden ? '0' : ''; }
+  if (glyphGhost) {
+    glyphGhost.style.display = (mode === 'trace') ? 'block' : 'none';
+    glyphGhost.style.opacity = on ? '0.34' : '0';
+  }
+  if (gg) { gg.style.display = on ? '' : 'none'; gg.style.opacity = on ? '0.14' : '0'; }
+}
+
+/* تحجيم الرسم ليدخل كارت الحرف بهامش ثابت */
+function fitBoard() {
+  const bg = document.getElementById('boardGroup');
+  if (!bg) return;
+  if (state.word) { bg.setAttribute('transform', 'translate(0,0)'); return; }
+  const src = scriptSrc(currentLetter());
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const st of (src.dabs || [])) for (const p of st) {
+    x0 = Math.min(x0, p[0] - p[2]); x1 = Math.max(x1, p[0] + p[2]);
+    y0 = Math.min(y0, p[1] - p[2]); y1 = Math.max(y1, p[1] + p[2]);
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return;
+  const M = 9;
+  const k = Math.min((100 - 2 * M) / (x1 - x0), (100 - 2 * M) / (y1 - y0), 1.08);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  bg.setAttribute('transform', 'translate(50,50) scale(' + k.toFixed(3) + ') translate(' + (-cx).toFixed(2) + ',' + (-cy).toFixed(2) + ')');
 }
 
 function openLetter(i) {
@@ -1359,12 +1479,7 @@ function openLetter(i) {
   const subEl0 = $('#letterSub');
   if (subEl0) subEl0.textContent = letterSubText();
   const spec = glyphSpec(L);
-  const bg = document.getElementById('boardGroup');
-  if (bg) bg.setAttribute('transform', state.word
-    ? 'translate(0,0)'
-    : (state.form === 'con'
-      ? 'translate(50,50) scale(0.86) translate(-50,-50)'
-      : 'translate(50,50) scale(0.58) translate(-50,-50)'));
+  fitBoard();
   buildGhost(L);
   if (!state.word) {
     for (const id of ['wordInk', 'wordGhost']) {
@@ -1472,14 +1587,17 @@ function selfTest() {
 
 function showHome() {
   document.body.classList.remove('is-letter');
-  chalk.stop();
-  player.stop();
+  hardStop();
+  state.word = null;
+  if (ink) ink.clear();
   viewLetter.hidden = true;
   viewHome.hidden = false;
   backBtn.hidden = true;
 }
 
 function route() {
+  hardStop();
+  state.word = null;
   const h = location.hash.replace(/^#\/?/, '');
   const m = h.match(/^letter\/([a-z0-9]+)/i);
   if (m) {
