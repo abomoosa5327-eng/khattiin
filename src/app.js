@@ -409,7 +409,11 @@ class Ink {
 const ink = new Ink(canvas);
 
 /* ============ شكل الحرف (منفصل/متصل) ============ */
-function connectedText(L) { return L.connect ? `${L.ch}ـ` : `ـ${L.ch}`; }
+function conData(L) {
+  try { if (typeof CON2 !== 'undefined' && CON2[state.script] && CON2[state.script][L.id]) return CON2[state.script][L.id]; } catch (e) {}
+  return null;
+}
+function connectedText(L) { const c = conData(L); return c ? c.text : (L.connect ? `${L.ch}ـ` : `ـ${L.ch}`); }
 
 function scriptFont() {
   return state.script === 'ruq' ? "'Aref Ruqaa', serif" : "'Scheherazade New', serif";
@@ -419,11 +423,15 @@ function scriptFont() {
 function scriptSrc(L) {
   if (state.script === 'ruq' && L.ruq) {
     const R = L.ruq;
-    if (state.form === 'iso') return { text: L.ch, fs: 100 * R.gs, x: R.gx, y: R.gy, dabs: R.dabs || [], starts: R.starts || [] };
-    return { text: connectedText(L), fs: R.con.fs, x: R.con.x, y: R.con.y, dabs: R.con.dabs || [], starts: R.con.starts || [] };
+    if (state.form === 'iso') return { text: L.ch, fs: 100 * R.gs, x: R.gx, y: R.gy, dabs: R.dabs || [], starts: R.starts || [], fill: null };
+    const c2 = conData(L);
+    if (c2) return { text: c2.text, fs: c2.fs, x: c2.x, y: c2.y, dabs: c2.dabs || [], starts: c2.starts || [], fill: null };
+    return { text: connectedText(L), fs: R.con.fs, x: R.con.x, y: R.con.y, dabs: R.con.dabs || [], starts: R.con.starts || [], fill: R.con.fill || null };
   }
-  if (state.form === 'iso') return { text: L.ch, fs: 100 * L.gs, x: L.gx, y: L.gy, dabs: L.iso.dabs || [], starts: L.iso.starts || [] };
-  return { text: connectedText(L), fs: L.con.fs, x: L.con.x, y: L.con.y, dabs: L.con.dabs || [], starts: L.con.starts || [] };
+  if (state.form === 'iso') return { text: L.ch, fs: 100 * L.gs, x: L.gx, y: L.gy, dabs: L.iso.dabs || [], starts: L.iso.starts || [], fill: null };
+  const c2 = conData(L);
+  if (c2) return { text: c2.text, fs: c2.fs, x: c2.x, y: c2.y, dabs: c2.dabs || [], starts: c2.starts || [], fill: null };
+  return { text: connectedText(L), fs: L.con.fs, x: L.con.x, y: L.con.y, dabs: L.con.dabs || [], starts: L.con.starts || [], fill: L.con.fill || null };
 }
 
 function glyphSpec(L) {
@@ -449,6 +457,7 @@ function buildGhost(letter) {
 
 /* ============ مشغّل الرسم (شاهد) ============ */
 const GAP = 260;   // وقفة قصيرة بين ضربة وضربة
+let revSeq = 0;    // عدّاد أقنعة الكشف
 
 function spText(v) {
   const s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
@@ -489,19 +498,62 @@ class Player {
     const src = scriptSrc(letter);
     const dabs = src.dabs || [];
     const starts = src.starts || [];
+    /* الرقعة: الحبر هو محيط الخط المرجعي نفسه (نص SVG بالخط)، والكشف بقناع
+       من دوائر القلم ماشي على ترتيب الضربات — الشكل مطابق للخط والحركة تعليمية. */
+    let maskG = null;
+    if (true) {
+      revSeq += 1;
+      const mid = 'revMask' + revSeq;
+      const defs = document.createElementNS(SVG_NS, 'defs');
+      const mk = document.createElementNS(SVG_NS, 'mask');
+      mk.setAttribute('id', mid);
+      mk.setAttribute('maskUnits', 'userSpaceOnUse');
+      mk.setAttribute('maskContentUnits', 'userSpaceOnUse');
+      mk.setAttribute('x', '-40'); mk.setAttribute('y', '-40');
+      mk.setAttribute('width', '180'); mk.setAttribute('height', '180');
+      mk.setAttribute('style', 'mask-type:luminance');
+      maskG = document.createElementNS(SVG_NS, 'g');
+      const mblack = document.createElementNS(SVG_NS, 'rect');
+      mblack.setAttribute('x', '-60'); mblack.setAttribute('y', '-60');
+      mblack.setAttribute('width', '220'); mblack.setAttribute('height', '220');
+      mblack.setAttribute('fill', '#000');
+      maskG.appendChild(mblack);
+      mk.appendChild(maskG);
+      defs.appendChild(mk);
+      drawGroup.appendChild(defs);
+      const inkText = document.createElementNS(SVG_NS, 'text');
+      inkText.setAttribute('x', src.x);
+      inkText.setAttribute('y', src.y);
+      inkText.setAttribute('text-anchor', 'middle');
+      inkText.setAttribute('font-size', src.fs.toFixed(2));
+      inkText.setAttribute('font-family', getComputedStyle(glyphGhost).fontFamily || scriptFont());
+      inkText.setAttribute('font-weight', '700');
+      inkText.setAttribute('dominant-baseline', 'alphabetic');
+      inkText.setAttribute('class', 'inkfill');
+      inkText.setAttribute('mask', 'url(#' + mid + ')');
+      inkText.textContent = src.text;
+      drawGroup.appendChild(inkText);
+      this.inkEl = inkText;
+      this.inkMask = 'url(#' + mid + ')';
+    } else {
+      this.inkEl = null;
+      this.inkMask = null;
+    }
     let t = 450;   // مهلة قصيرة: يظهر القلم عند نقطة البداية قبل أن يتحرك
     for (let si = 0; si < dabs.length; si++) {
       const stroke = dabs[si];
       const isDot = stroke.length === 1;
-      const seg = { idx: si, pts: stroke, dabs: [], len: 0, start: t, dur: 0, isDot, badge: null };
+      const seg = { idx: si, pts: stroke, dabs: [], len: 0, start: t, dur: 0, isDot, badge: null, mline: null };
+      // reveal uses the pen dabs themselves
       let acc = 0;
       for (let i = 0; i < stroke.length; i++) {
         const [x, y, r0] = stroke[i];
-        const r = stroke.length === 1 ? r0 * 0.82 : r0;
+        const r = (stroke.length === 1 ? r0 * 1.55 : r0) * (maskG ? 1.12 : 1);
         const c = document.createElementNS(SVG_NS, 'circle');
         c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 0);
         c.setAttribute('class', 'drawdot');
-        drawGroup.appendChild(c);
+        if (maskG) c.style.fill = '#fff';
+        (maskG || drawGroup).appendChild(c);
         if (i > 0) {
           const [px, py] = stroke[i - 1];
           acc += Math.hypot(x - px, y - py);
@@ -532,6 +584,12 @@ class Player {
         const grow = clamp((head - d.s + RAMP) / RAMP, 0, 1);
         d.el.setAttribute('r', (d.r * grow).toFixed(2));
       }
+      if (s.mline) s.mline.setAttribute('stroke-dasharray', (head.toFixed(2)) + ' 9999');
+    }
+    if (this.inkEl) {
+      const done = this.segs.every(s => vt >= s.start + s.dur);
+      if (done) this.inkEl.removeAttribute('mask');
+      else this.inkEl.setAttribute('mask', this.inkMask);
     }
     let active = this.segs.find(s => vt >= s.start && vt <= s.start + s.dur);
     if (!active && this.segs.length && vt < this.segs[0].start) active = this.segs[0];

@@ -299,6 +299,7 @@ html[dir="ltr"] .topbar>*{direction:ltr}
 #drawGroup.hide{opacity:0}
 .drawpath{fill:none;stroke:var(--green);stroke-width:22;stroke-linecap:round;stroke-linejoin:round}
 .drawdot{fill:var(--green)}
+.inkfill{fill:var(--green)}
 .board.mode-trace .glyph.ghost{opacity:.15}
 .board.mode-trace.model-off .glyph.ghost{opacity:0}
 .board.mode-write .glyph.ink{opacity:0}
