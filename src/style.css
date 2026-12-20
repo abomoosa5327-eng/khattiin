@@ -695,11 +695,12 @@ html:not([data-theme="dark"]) .themebtn .th-sun{display:none}
 /* الشعار الرسمي في الشريط العلوي — ارتفاع أصغر على الهاتف حتى لا يزحم الأزرار */
 @media (max-width:600px){
   /* الشعار في طرف الصفحة (بداية السطر): يمين في العربي، شمال في الإنجليزي */
-  .topbar{grid-template-columns:1fr auto auto;direction:inherit}
-  .topbar .brand{display:flex;grid-column:1;grid-row:1;justify-self:start;padding:0 2px}
-  .topbar-left{grid-column:2;grid-row:1;justify-self:end}
+  .topbar{grid-template-columns:minmax(0,1fr) auto auto;direction:inherit;gap:6px}
+  .topbar .brand{display:flex;grid-column:1;grid-row:1;justify-self:start;padding:0 2px;min-width:0}
+  .topbar-left{grid-column:2;grid-row:1;justify-self:end;flex:0 0 auto}
   .topbar .backbtn{grid-column:3;grid-row:1;justify-self:end}
-  .brand-logo{height:68px}
+  /* اللوجو يكبر مع عرض الشاشة جوه المساحة الفاضية، من غير ما يدخل على أزرار اللغة والصوت والوضع الليلي */
+  .brand-logo{height:auto;width:auto;max-height:clamp(38px,17vw,68px);max-width:100%}
 }
 
 /* مبدّل الخط في صف «حروف الهجاء» */
@@ -742,6 +743,12 @@ html[data-theme="dark"] .fbtn.is-on{background:var(--gold);color:#173B10}
 }
 .row3 .ctrl{width:100%;min-width:0;min-height:40px;justify-content:center;padding:8px 6px}
 .row3 .ctrl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* على أضيق العروض (320 وأخواتها): الأزرار التلاتة تاخد مساحتها والنص يبان كامل من غير «…» */
+@media (max-width:380px){
+  .row3{gap:4px}
+  .row3 .ctrl{padding:8px 4px;font-size:11.5px;gap:3px}
+  .row3 .ctrl svg{width:14px;height:14px;flex:0 0 14px}
+}
 #view-letter .controls{min-height:0}
 /* سطر التوضيح: صندوق ثابت العرض والارتفاع، والنص يتوسّط داخله */
 #view-letter .strokeinfo{width:100%;max-width:340px;margin:0 auto;text-align:center}
