@@ -1,4 +1,5 @@
-window.onerror = function(m){ document.title = 'JSERR ' + m; try { var p=document.createElement('pre'); p.id='jserr'; p.textContent='JSERR '+m; p.style.cssText='position:fixed;top:0;right:0;z-index:99999;background:#fee;color:#900;font:14px monospace;padding:8px'; document.body.appendChild(p); } catch(e){} };
+/* أخطاء التشغيل: تُسجَّل في الـconsole فقط — بدون أي عنصر تشخيص يظهر للمستخدم */
+window.addEventListener('error', e => { if (window.console) console.error('runtime', e.message || e.error); });
 'use strict';
 
 /* ============ أدوات عامة ============ */
@@ -38,18 +39,23 @@ const viewHome = $('#view-home');
 const viewLetter = $('#view-letter');
 const backBtn = $('#backBtn');
 
+/* التخزين المحلي قد يكون معطّلًا (تصفح خاص/سياسة الجهاز) — لا نكسر التطبيق بسببه */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
 const state = {
   idx: 0,
   mode: 'watch',
-  speed: clamp(+(localStorage.getItem('khattiin.speed') || 1), 0.2, 3),
-  color: localStorage.getItem('khattiin.color') || '#0F7A4A',
-  size: +(localStorage.getItem('khattiin.size') || 9),
-  pen: localStorage.getItem('khattiin.pen') || 'qalam',
+  speed: clamp(+(store.get('khattiin.speed', 1) || 1), 0.2, 3),
+  color: store.get('khattiin.color', '#0F7A4A'),
+  size: +(store.get('khattiin.size', 3) || 3),
+  pen: store.get('khattiin.pen', 'qalam'),
   modelOn: true,
   form: 'iso',
   word: null,
-  script: localStorage.getItem('khattiin.script') || 'ruq',
-  repeat: localStorage.getItem('khattiin.repeat') !== '0',
+  script: store.get('khattiin.script', 'ruq'),
+  repeat: store.get('khattiin.repeat', '1') !== '0',
 };
 
 const COLORS = [
@@ -78,7 +84,7 @@ function brushToolsHTML() {
         <span class="sb-title">${t('thickTitle')}</span>
         <div class="sb-row">
           <span class="sb-end">${t('thin')}</span>
-          <input id="thickRange" type="range" min="3" max="30" step="1" value="${state.size}" aria-label="${t('thickTitle')}">
+          <input id="thickRange" type="range" min="3" max="9" step="1" value="${state.size}" aria-label="${t('thickTitle')}">
           <span class="sb-end">${t('thick')}</span>
           <span class="sb-val" id="thickVal">${num(state.size)}</span>
         </div>
@@ -102,14 +108,14 @@ function wireBrushTools() {
   });
   const tr = $('#thickRange', controls);
   if (tr) tr.oninput = () => {
-    state.size = clamp(parseInt(tr.value, 10) || 9, 3, 30);
+    state.size = clamp(parseInt(tr.value, 10) || 3, 3, 9);
     localStorage.setItem('khattiin.size', state.size);
     $('#thickVal').textContent = num(state.size);
   };
 }
 
 /* ============ صوت الطباشير (مُصنَّع، غير موسيقي) ============ */
-let SOUND = (localStorage.getItem('khattiin.sound') !== '0');
+let SOUND = (store.get('khattiin.sound', '1') !== '0');
 
 /* نفس السلسلة تُستخدم للتشغيل الحي ولعيّنة المراجعة الصوتية (OfflineAudioContext) */
 function buildChalkGraph(ctx, dest) {
@@ -421,7 +427,7 @@ function scriptFont() {
 }
 
 /* بيانات الشكل الحالي: النسخ (iso/con) أو الرقعة (ruq) */
-function scriptSrc(L) {
+function scriptSrcBase(L) {
   if (state.script === 'ruq' && L.ruq) {
     const R = L.ruq;
     if (state.form === 'iso') return { text: L.ch, fs: 100 * R.gs, x: R.gx, y: R.gy, dabs: R.dabs || [], starts: R.starts || [], fill: null };
@@ -433,6 +439,14 @@ function scriptSrc(L) {
   const c2 = conData(L);
   if (c2) return { text: c2.text, fs: c2.fs, x: c2.x, y: c2.y, dabs: c2.dabs || [], starts: c2.starts || [], fill: null };
   return { text: connectedText(L), fs: L.con.fs, x: L.con.x, y: L.con.y, dabs: L.con.dabs || [], starts: L.con.starts || [], fill: L.con.fill || null };
+}
+
+/* المسارات المُعاد بناؤها من الكراسة (paths.js) تسبق البيانات القديمة */
+function scriptSrc(L) {
+  const s = scriptSrcBase(L);
+  const P = (typeof PATHS !== 'undefined') && PATHS[state.script] && PATHS[state.script][L.id] && PATHS[state.script][L.id][state.form];
+  if (P && P.dabs && P.dabs.length) { s.dabs = P.dabs; s.starts = P.starts || []; }
+  return s;
 }
 
 /* ====== وضع الكلمة: أي كلمة في «أمثلة» تفتح المراحل الأربعة بنفس الخط ====== */
@@ -507,41 +521,65 @@ function orderStrokes(script, id, form, dabs, starts) {
   }
   return { dabs: out, starts: st };
 }
+/* إزالة الرجوع على نفس الجزء (hairpin): لو القلم رجع قريب من نقطة عدّها،
+   القوس اللي عمله بيتشال. بيستخدم بس للحروف اللي اتأكد إن مسارها خط واحد
+   من غير أي رجوع في المصدر — عشان ما يمسحش طوق حقيقي زي طاق الميم والطاء. */
+function deloop(pts, eps) {
+  if (!pts || pts.length < 6) return pts;
+  const out = [];
+  for (const p of pts) {
+    out.push(p);
+    let cut = -1;
+    for (let j = out.length - 4; j >= 0; j--) {
+      const d = Math.hypot(p[0] - out[j][0], p[1] - out[j][1]);
+      if (d < eps) { cut = j; break; }
+    }
+    if (cut >= 0) out.length = cut + 1;
+  }
+  return out;
+}
+const DELOOP = { naskh: {}, ruq: {} };   /* المسارات بقت من الكراسة نفسها: مفيش رجوع يتشال */
+
+/* عدد المراحل المطبوع في الكراسة — النقاط مش مراحل.
+   ج ح خ في الرقعة: المصدر مش بيرقّم، فبلا رقم. */
+const NO_ORDER = { ruq: { jeem: 1, hah: 1, khah: 1 } };
+function stageCountOf(script, id) {
+  try {
+    if (typeof STAGES !== 'undefined' && STAGES[script] && typeof STAGES[script][id] === 'number') return STAGES[script][id];
+  } catch (e) {}
+  return null;
+}
+
 class Player {
   constructor() {
     this.segs = []; this.total = 0; this.vt = 0;
     this.playing = false; this.raf = 0; this.last = 0; this.dotsPlayed = {};
   }
   stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); chalk.stop(); }
-  badgeSpot(x, y) {
+  badgeSpot(x, y, dx, dy) {
     const B = this.inkBox;
-    const m = 9.5;
-    if (B && B.width > 0) {
-      const cx = B.x + B.width / 2, cy = B.y + B.height / 2;
-      let dx = x - cx, dy = y - cy;
-      const L = Math.hypot(dx, dy) || 1;
-      dx /= L; dy /= L;
-      let t = 0;
-      while (t < 160) {
-        const px = x + dx * t, py = y + dy * t;
-        if (px < B.x - m || px > B.x + B.width + m || py < B.y - m || py > B.y + B.height + m) { x = px; y = py; break; }
-        t += 0.5;
-      }
-    }
-    this._bspots = this._bspots || [];
     const cx0 = B && B.width ? B.x + B.width / 2 : 50, cy0 = B && B.height ? B.y + B.height / 2 : 50;
-    let ux = x - cx0, uy = y - cy0;
+    /* الشارة على نقطة بداية المرحلة نفسها، مع إزاحة صغيرة عمودية على اتجاه الضربة
+       للناحية البعيدة عن قلب الحبر — من غير ما تتقذف بعيد عن الحبر */
+    let ux = dx || 0, uy = dy || 0;
+    if (!ux && !uy) { ux = x - cx0; uy = y - cy0; }
     const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
-    for (let k = 0; k < 12; k++) {
+    let nx = -uy, ny = ux;
+    if ((x - cx0) * nx + (y - cy0) * ny < 0) { nx = -nx; ny = -ny; }
+    const R = 4.4;
+    let px = x + nx * R, py = y + ny * R;
+    this._bspots = this._bspots || [];
+    const dots = this._dots || [];
+    for (let k = 0; k < 4; k++) {
       let hit = false;
-      for (const q of this._bspots) {
-        if (Math.hypot(x - q[0], y - q[1]) < 8.6) { x += ux * 2.2; y += uy * 2.2; hit = true; }
-      }
+      for (const q of this._bspots) if (Math.hypot(px - q[0], py - q[1]) < 8.6) { hit = true; break; }
+      if (!hit) for (const q of dots) if (Math.hypot(px - q[0], py - q[1]) < 7.0) { hit = true; break; }
       if (!hit) break;
+      px += nx * 2.2; py += ny * 2.2;
     }
-    x = clamp(x, 4, 96); y = clamp(y, 4, 96);
-    this._bspots.push([x, y]);
-    return [x, y];
+    px = clamp(px, 3, 97); py = clamp(py, 3, 97);
+    this._bspots.push([px, py]);
+    return [px, py];
   }
   badge(pt, num, off) {
     const g = document.createElementNS(SVG_NS, 'g');
@@ -561,6 +599,7 @@ class Player {
 /* ترتيب الضربات: يقرأ جدول strokes.js لو فيه مدخل للحرف، وإلا يرجّع البيانات كما هي. */
   build(letter) {
     this.stop();
+    this._bspots = []; this._dots = []; this.extraBadges = [];
     drawGroup.innerHTML = '';
     marksGroup.innerHTML = '';
     penTrail.setAttribute('points', '');
@@ -568,7 +607,7 @@ class Player {
     drawGroup.classList.remove('hide');
     glyphInk.classList.remove('show');
     this.segs = []; this.total = 0; this.vt = 0; this.dotsPlayed = {};
-    this._bspots = []; this.inkBox = null;
+    this._bspots = []; this.inkBox = null; this.extraBadges = [];
     const src = scriptSrc(letter);
     const ord = orderStrokes(state.script, letter.id, state.form, src.dabs || [], src.starts || []);
     const dabs = ord.dabs;
@@ -621,9 +660,12 @@ class Player {
       this.inkMask = null;
     }
     let t = 450;   // مهلة قصيرة: يظهر القلم عند نقطة البداية قبل أن يتحرك
+    let prevEnd = null;
     for (let si = 0; si < dabs.length; si++) {
       const stroke = dabs[si];
       const isDot = stroke.length === 1;
+      /* رفع القلم: وقفة واضحة قبل أي ضربة تبدأ بعيد عن نهاية اللي قبلها (ك، ط) */
+      if (prevEnd && Math.hypot(stroke[0][0] - prevEnd[0], stroke[0][1] - prevEnd[1]) > 2.5) t += 700;
       const seg = { idx: si, pts: stroke, dabs: [], len: 0, start: t, dur: 0, isDot, badge: null, mline: null };
       // reveal uses the pen dabs themselves
       let acc = 0;
@@ -644,12 +686,47 @@ class Player {
       seg.len = acc;
       seg.dur = isDot ? 320 : clamp(acc * 8.5, 460, 2000);
       const st0 = starts[si] || [stroke[0][0], stroke[0][1]];
-      const bp = this.badgeSpot(st0[0], st0[1]);
+      const bp = this.badgeSpot(st0[0], st0[1], stroke[1] ? stroke[1][0] - stroke[0][0] : 0, stroke[1] ? stroke[1][1] - stroke[0][1] : 0);
       seg.badge = this.badge([bp[0], bp[1]], si + 1, 0);
       this.segs.push(seg);
+      prevEnd = stroke[stroke.length - 1];
       t += seg.dur + GAP;
     }
     this.total = Math.max(1, t - GAP + 280);
+    /* ترقيم المراحل: الرقم المعروض رقم مرحلة من الكراسة، مش رقم ضربة */
+    this.stageCount = stageCountOf(state.script, letter.id);
+    this.noOrder = !!(NO_ORDER[state.script] && NO_ORDER[state.script][letter.id]);
+    /* حرف بلا ترقيم مطبوع: مفيش أرقام على المسار خالص — اتجاه بس */
+    if (this.noOrder || !this.stageCount) {
+      for (const s of this.segs) if (s.badge) { s.badge.remove(); s.badge = null; }
+    }
+    const lines = this.segs.filter(s => !s.isDot);
+    const M = this.stageCount;
+    if (M && lines.length) {
+      /* النقاط عوائق: أرقام المراحل ما تتراكمش فوق النقطة */
+      for (const s0 of this.segs) if (s0.isDot && s0.dabs[0]) this._dots.push([s0.dabs[0].cx, s0.dabs[0].cy]);
+      for (let i = 0; i < lines.length; i++) {
+        const s0 = Math.min(M, Math.floor(i * M / lines.length) + 1);
+        let s1 = Math.min(M, Math.floor((i + 1) * M / lines.length));
+        if (s1 < s0) s1 = s0;
+        lines[i].stage0 = s0; lines[i].stage1 = s1;
+      }
+      /* الرقم بيتحط على أول المرحلة نفسها، بإزاحة صغيرة بره الحبر */
+      this._bspots = [];
+      for (const s of this.segs) if (s.badge) { s.badge.remove(); s.badge = null; }
+      for (const s of this.segs) {
+        if (s.isDot || !s.stage0) continue;
+        const n = s.stage1 - s.stage0 + 1;
+        for (let k = 0; k < n; k++) {
+          const target = s.len * k / n;
+          let pt = s.dabs[0], pi = 0;
+          for (let di = 0; di < s.dabs.length; di++) { const d = s.dabs[di]; if (d.s <= target) { pt = d; pi = di; } else break; }
+          const nx2 = s.dabs[pi + 1] || s.dabs[pi];
+          const bp2 = this.badgeSpot(pt.cx, pt.cy, nx2.cx - pt.cx, nx2.cy - pt.cy);
+          this.extraBadges.push({ el: this.badge([bp2[0], bp2[1]], s.stage0 + k, 0), stage: s.stage0 + k });
+        }
+      }
+    }
     buildGhost(letter);
     this.apply(0);
   }
@@ -663,7 +740,8 @@ class Player {
       }
       const head = p * s.len;
       for (const d of s.dabs) {
-        const grow = clamp((head - d.s + RAMP) / RAMP, 0, 1);
+        /* قبل ما الضربة تبدأ مفيش حبر خالص: أول نقطة كانت بتظهر بحجمها الكامل من أول الأنيميشن */
+        const grow = head <= 0 ? 0 : clamp((head - d.s + RAMP) / RAMP, 0, 1);
         d.el.setAttribute('r', (d.r * grow).toFixed(2));
       }
       if (s.mline) s.mline.setAttribute('stroke-dasharray', (head.toFixed(2)) + ' 9999');
@@ -674,8 +752,17 @@ class Player {
       else this.inkEl.setAttribute('mask', this.inkMask);
     }
     let active = this.segs.find(s => vt >= s.start && vt <= s.start + s.dur);
+    if (this.extraBadges && this.extraBadges.length) {
+      let cur = null;
+      if (active) cur = this.stageAt(active, clamp((vt - active.start) / active.dur, 0, 1));
+      if (cur == null) cur = (vt >= this.total) ? 99 : 1;
+      for (const b of this.extraBadges) {
+        b.el.setAttribute('class', 'smark' + (b.stage === cur ? ' is-on' : (b.stage < cur ? ' is-done' : ' is-next')));
+      }
+    }
     if (!active && this.segs.length && vt < this.segs[0].start) active = this.segs[0];
     for (const s of this.segs) {
+      if (!s.badge) continue;
       const done = vt > s.start + s.dur;
       const early = active === s && (vt - s.start) < s.dur * 0.12;
       s.badge.setAttribute('class', 'smark' + (active === s ? (early ? ' is-on' : ' is-on is-fade') : (done ? ' is-done' : ' is-next')));
@@ -706,22 +793,41 @@ class Player {
       pts.push(pen.getAttribute('cx') + ',' + pen.getAttribute('cy'));
       penTrail.setAttribute('points', pts.join(' '));
       penTrail.style.opacity = active.dabs.length > 1 ? '0.9' : '0';
-      this.label(vt < this.segs[0].start ? 1 : active.idx + 1);
+      const stg = active.isDot ? this.lastN : (vt < this.segs[0].start ? this.stageAt(active, 0) : this.stageAt(active, p));
+      this.label(stg);
     } else {
       pen.style.opacity = '0';
       penTrail.style.opacity = '0';
-      if (vt > 0) this.label(null);
+      /* في الوقفة بين ضربة وضربة الرقم يفضل زي ما هو، ما يتحولش لـ«خلص» قبل الآخر */
+      if (vt > 0) this.label(vt >= this.total ? null : this.lastN);
     }
   }
+  /* رقم المرحلة الحالية داخل الضربة (النقاط مش مراحل) */
+  stageAt(seg, p) {
+    const M = this.stageCount;
+    if (!M || !seg || seg.isDot || !seg.stage0) return null;
+    const n = seg.stage1 - seg.stage0 + 1;
+    const k = clamp(Math.floor(clamp(p, 0, 0.999) * n), 0, n - 1);
+    return seg.stage0 + k;
+  }
   label(n) {
-    this.lastN = n;
+    if (n != null) this.lastN = n;
     if (!strokeInfo) return;
-    const total = this.segs.length;
-    if (!total) { strokeInfo.hidden = true; return; }
+    /* حرف بلا ترقيم مطبوع: مش رسالة خطأ — تجربة «اتجاه الرسم» مقصودة.
+       عدّاد المراحل يختفي ويحل محله سطر هادي، والمسار يترسم بنفس التتبع. */
+    if (this.noOrder) {
+      strokeInfo.hidden = false;
+      const done = n == null && this.vt >= this.total;
+      strokeInfo.innerHTML = '<span class="dirhint">' + (done ? t('directionDone') : t('directionHint')) + '</span>';
+      return;
+    }
+    const M = this.stageCount || this.segs.filter(s => !s.isDot).length;
+    if (!M) { strokeInfo.hidden = true; return; }
     strokeInfo.hidden = false;
-    strokeInfo.innerHTML = n
-      ? `<b>${t('strokeN', { n: num(n) })}</b> ${t('strokeOfM', { m: num(total) })}`
-      : t('strokesDone', { n: num(total) });
+    let txt = n
+      ? `<b>${t('stageN', { n: num(n) })}</b> ${t('strokeOfM', { m: num(M) })}`
+      : t(this.stageCount ? 'stagesDone' : 'strokesDone', { n: num(M) });
+    strokeInfo.innerHTML = txt;
   }
   tick(now) {
     if (!this.playing) return;
@@ -783,7 +889,7 @@ class Player {
     pen.style.opacity = '0';
     penTrail.style.opacity = '0';
     drawGroup.classList.remove('hide');
-    for (const s of this.segs) s.badge.setAttribute('class', 'smark is-done');
+    for (const s of this.segs) if (s.badge) s.badge.setAttribute('class', 'smark is-done');
     if (strokeInfo) { strokeInfo.hidden = false; strokeInfo.innerHTML = t('letterDone'); }
     setPauseLabel(false);
     if (state.repeat && state.mode === 'watch') {
@@ -964,6 +1070,7 @@ function buildModelWord(word) {
 /* شاهد للكلمة: كشف تدريجي من اليمين للشمال — عرض الكلمة وهي بتتكتب، من غير
    ادّعاء ترتيب ضربات. */
 let wordRaf = 0;
+let wordLoopT = 0;
 /* طبقة الكلمة: عنصرا نص مستقلان عن نص الحرف (اللي بيتخفي بالـCSS) */
 function wordLayer() {
   const bg = document.getElementById('boardGroup');
@@ -1012,12 +1119,13 @@ function wordWatch() {
     const e = p < 0.15 ? p / 0.15 * 0.08 : 0.08 + (p - 0.15) / 0.85 * 0.92;
     wl.ink.style.clipPath = 'inset(0 0 0 ' + ((1 - e) * 100).toFixed(1) + '%)';
     if (p < 1) { wordRaf = requestAnimationFrame(step); return; }
-    if (state.repeat) { setTimeout(() => { if (state.word && state.mode === 'watch' && state.repeat) wordWatch(); }, 900); }
+    if (state.repeat) { clearTimeout(wordLoopT); wordLoopT = setTimeout(() => { if (state.word && state.mode === 'watch' && state.repeat) wordWatch(); }, 900); }
   };
   wordRaf = requestAnimationFrame(step);
 }
 function stopWordWatch() {
   cancelAnimationFrame(wordRaf);
+  clearTimeout(wordLoopT);
   const ink = document.getElementById('wordInk');
   const gh = document.getElementById('wordGhost');
   if (ink) { ink.style.clipPath = ''; ink.removeAttribute('clip-path'); ink.classList.remove('show'); }
@@ -1028,7 +1136,7 @@ function stopWordWatch() {
 function openWord(word) {
   state.word = word;
   state.mode = 'watch';
-  openLetter(state.idx);
+  openLetter(state.idx, { keepWord: true });
 }
 
 function evaluate() {
@@ -1290,6 +1398,18 @@ function applyLang(lang, save) {
 /* ============ التنقل ============ */
 function currentLetter() { return LETTERS[state.idx]; }
 
+/* إيقاف كل شيء في مرة واحدة: العرض، الأمثلة، الكلمة، صوت الطباشير، والمؤقتات.
+   كل انتقال بينده عليها، فمافيش صوت بيفضل شغال ولا حركة بتتراكم. */
+function hardStop() {
+  try { player.stop(); } catch (e) {}
+  try { exStop(); } catch (e) {}
+  try { stopWordWatch(); } catch (e) {}
+  clearTimeout(player.loopT);
+  clearTimeout(wordLoopT);
+  try { clearTimeout(ex.loopT); } catch (e) {}
+  chalk.stop();
+}
+
 function setMode(mode) {
   state.mode = mode;
   $$('.tab').forEach(t => {
@@ -1304,9 +1424,8 @@ function setMode(mode) {
     exPanel.parentNode.classList.remove('ex-on');
   }
   canvas.style.pointerEvents = (mode === 'trace' || mode === 'write') ? 'auto' : 'none';
-  chalk.stop();
+  hardStop();
   ink.clear();
-  exStop();
   if (mode === 'watch') {
     glyphInk.style.opacity = '';
     if (state.word) { player.stop(); wordWatch(); }
@@ -1338,12 +1457,78 @@ function setMode(mode) {
     glyphInk.classList.remove('show');
     drawGroup.classList.add('hide');
   }
+  showGhostFor(mode);
+  fitBoard();
   renderControls();
 }
 
-function openLetter(i) {
+/* النموذج الباهت في «تتبّع»: لازم يبان — كان مخفي بالكامل فالكارت يبان فاضي */
+function showGhostFor(mode) {
+  const gg = document.getElementById('ghostGroup');
+  const on = mode === 'trace' && state.modelOn !== false;
+  /* الحبر المرسوم يختفي في «تتبّع» و«اكتب» — بالستايل المباشر، لأن كلاس .hide
+     كان مش بيوصل في بعض الحالات فالكارت يبان فيه الحرف كامل بدل النموذج الباهت */
+  const hidden = (mode === 'trace' || mode === 'write');
+  if (drawGroup) { drawGroup.style.display = hidden ? 'none' : ''; drawGroup.style.opacity = hidden ? '0' : ''; }
+  if (glyphGhost) {
+    glyphGhost.style.display = (mode === 'trace') ? 'block' : 'none';
+    glyphGhost.style.opacity = on ? '0.34' : '0';
+  }
+  if (gg) { gg.style.display = on ? '' : 'none'; gg.style.opacity = on ? '0.14' : '0'; }
+}
+
+/* تحجيم الرسم ليدخل كارت الحرف بهامش ثابت */
+function fitBoard() {
+  const bg = document.getElementById('boardGroup');
+  if (!bg) return;
+  const ov = document.getElementById('overlayGroup');
+  const syncOv = () => { if (ov) ov.setAttribute('transform', bg.getAttribute('transform') || ''); };
+  if (state.word) { bg.setAttribute('transform', 'translate(0,0)'); syncOv(); return; }
+  const src = scriptSrc(currentLetter());
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const st of (src.dabs || [])) for (const p of st) {
+    x0 = Math.min(x0, p[0] - p[2]); x1 = Math.max(x1, p[0] + p[2]);
+    y0 = Math.min(y0, p[1] - p[2]); y1 = Math.max(y1, p[1] + p[2]);
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return;
+  const M = 9;
+  const k = Math.min((100 - 2 * M) / (x1 - x0), (100 - 2 * M) / (y1 - y0), 1.08);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  bg.setAttribute('transform', 'translate(50,50) scale(' + k.toFixed(3) + ') translate(' + (-cx).toFixed(2) + ',' + (-cy).toFixed(2) + ')');
+  syncOv();
+}
+
+/* تصفير كل حالة الحرف قبل رسم حرف جديد:
+   اللوحة، الحبر، النموذج، المراحل، النتيجة، الأمثلة، المؤقتات، والسكرول. */
+function resetLetterState(keepWord) {
+  hardStop();
+  if (!keepWord) state.word = null;
+  try { ink.clear(); } catch (e) {}
+  if (drawGroup) drawGroup.innerHTML = '';
+  if (marksGroup) marksGroup.innerHTML = '';
+  const si = document.getElementById('strokeInfo');
+  if (si) { si.textContent = ''; si.hidden = true; }
+  if (scoreCard) { scoreCard.hidden = true; }
+  if (scoreNum) scoreNum.textContent = '—';
+  if (scoreTxt) scoreTxt.textContent = '';
+  const exp = document.getElementById('exPanel');
+  if (exp) { exp.hidden = true; exp.innerHTML = ''; }
+  for (const id of ['wordInk', 'wordGhost']) {
+    const el = document.getElementById(id);
+    if (el) { el.textContent = ''; el.classList.remove('show'); el.style.clipPath = ''; }
+  }
+  const lm = document.getElementById('langMenu');
+  if (lm) lm.hidden = true;
+  try { window.scrollTo(0, 0); } catch (e) {}
+}
+
+function openLetter(i, opts) {
   document.body.classList.add('is-letter');
   state.idx = (i + LETTERS.length) % LETTERS.length;
+  resetLetterState(opts && opts.keepWord);
+  /* أي فتح لحرف يبدأ من الأول عند «شاهد»: مفيش استرجاع لآخر مثال أو وضع */
+  if (!(opts && opts.keepWord)) state.word = null;
+  state.mode = (opts && opts.mode) ? opts.mode : 'watch';
   const L = currentLetter();
   const qp = new URLSearchParams(location.search);
   const ff = qp.get('f');
@@ -1359,12 +1544,7 @@ function openLetter(i) {
   const subEl0 = $('#letterSub');
   if (subEl0) subEl0.textContent = letterSubText();
   const spec = glyphSpec(L);
-  const bg = document.getElementById('boardGroup');
-  if (bg) bg.setAttribute('transform', state.word
-    ? 'translate(0,0)'
-    : (state.form === 'con'
-      ? 'translate(50,50) scale(0.86) translate(-50,-50)'
-      : 'translate(50,50) scale(0.58) translate(-50,-50)'));
+  fitBoard();
   buildGhost(L);
   if (!state.word) {
     for (const id of ['wordInk', 'wordGhost']) {
@@ -1388,6 +1568,8 @@ function openLetter(i) {
   const guide = glyphLayer.querySelector('.guide');
   const gy = spec.y;
   if (guide) { guide.setAttribute('y1', gy); guide.setAttribute('y2', gy); }
+  const gt = document.getElementById('guideTop');
+  if (gt) { gt.setAttribute('y1', gy); gt.setAttribute('y2', gy); }
   const prev = LETTERS[(state.idx - 1 + LETTERS.length) % LETTERS.length];
   const next = LETTERS[(state.idx + 1) % LETTERS.length];
   $('#prevName').textContent = prev.name;
@@ -1472,14 +1654,18 @@ function selfTest() {
 
 function showHome() {
   document.body.classList.remove('is-letter');
-  chalk.stop();
-  player.stop();
+  hardStop();
+  state.word = null;
+  if (ink) ink.clear();
+  resetLetterState(false);
   viewLetter.hidden = true;
   viewHome.hidden = false;
   backBtn.hidden = true;
 }
 
 function route() {
+  hardStop();
+  state.word = null;
   const h = location.hash.replace(/^#\/?/, '');
   const m = h.match(/^letter\/([a-z0-9]+)/i);
   if (m) {
@@ -1488,7 +1674,7 @@ function route() {
       /* فتح الحرف يبدأ دائمًا بوضع «شاهد»، إلا إذا طلب الرابط وضعًا صريحًا */
       const qm = new URLSearchParams(location.search).get('m');
       state.mode = (qm && ['watch','trace','write'].includes(qm)) ? qm : 'watch';
-      openLetter(i);
+      openLetter(i, { mode: state.mode });
       return;
     }
   }
@@ -1512,7 +1698,7 @@ function setScript(sc) {
   localStorage.setItem('khattiin.script', sc);
   syncScriptUI();
   buildGrid();
-  if (!viewLetter.hidden) openLetter(state.idx);
+  if (!viewLetter.hidden) openLetter(state.idx, { mode: state.mode });
 }
 
 function buildGrid() {
@@ -1527,7 +1713,11 @@ function buildGrid() {
     let conn = L.connect ? `ـ${L.ch}ـ` : `ـ${L.ch}`;
     if (state.script === 'ruq' && typeof CON2 !== 'undefined' && CON2.ruq && CON2.ruq[L.id]) conn = CON2.ruq[L.id].text;
     b.innerHTML = `<span class="gl">${L.ch}</span><span class="gl-conn">${conn}</span><span class="nm">${L.name}</span>`;
-    b.onclick = () => { location.hash = 'letter/' + L.id; };
+    b.onclick = () => {
+      /* نفس الحرف؟ الـhash مش هيتغير، فبنعيد التوجيه يدوي عشان الحالة تتصفّر */
+      if (location.hash === '#letter/' + L.id) route();
+      else location.hash = 'letter/' + L.id;
+    };
     grid.appendChild(b);
   }
 }
@@ -1537,7 +1727,7 @@ $$('.tab').forEach(t => t.onclick = () => setMode(t.dataset.mode));
 $$('.fbtn').forEach(b => b.onclick = () => {
   if (state.form === b.dataset.form) return;
   state.form = b.dataset.form;
-  openLetter(state.idx);
+  openLetter(state.idx, { mode: state.mode });
 });
 $$('.sbtn').forEach(b => b.onclick = () => setScript(b.dataset.script));
 $$('.segbtn').forEach(b => b.onclick = () => setScript(b.dataset.script));
