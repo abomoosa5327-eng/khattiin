@@ -556,7 +556,7 @@ class Player {
     this.playing = false; this.raf = 0; this.last = 0; this.dotsPlayed = {};
   }
   stop() { this.playing = false; if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.loopT); chalk.stop(); }
-  badgeSpot(x, y, dx, dy) {
+  badgeSpot(x, y, dx, dy, dry, fR, fNx, fNy) {
     const B = this.inkBox;
     const cx0 = B && B.width ? B.x + B.width / 2 : 50, cy0 = B && B.height ? B.y + B.height / 2 : 50;
     /* الشارة على نقطة بداية المرحلة نفسها، مع إزاحة صغيرة عمودية على اتجاه الضربة
@@ -566,20 +566,32 @@ class Player {
     const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
     let nx = -uy, ny = ux;
     if ((x - cx0) * nx + (y - cy0) * ny < 0) { nx = -nx; ny = -ny; }
-    const R = 4.4;
+    if (fNx !== undefined && fNx !== null) { nx = fNx; ny = fNy; }
+    const R = (fR === undefined || fR === null) ? 4.4 : fR;
     let px = x + nx * R, py = y + ny * R;
     this._bspots = this._bspots || [];
     const dots = this._dots || [];
-    for (let k = 0; k < 4; k++) {
-      let hit = false;
-      for (const q of this._bspots) if (Math.hypot(px - q[0], py - q[1]) < 8.6) { hit = true; break; }
-      if (!hit) for (const q of dots) if (Math.hypot(px - q[0], py - q[1]) < 7.0) { hit = true; break; }
-      if (!hit) break;
-      px += nx * 2.2; py += ny * 2.2;
-    }
+    /* الإزاحة الاختيارية اتشالت: مكان الشارة بيتحدد قبل كده على مسار الضربة نفسها */
+    void 0;
     px = clamp(px, 3, 97); py = clamp(py, 3, 97);
-    this._bspots.push([px, py]);
+    if (!dry) this._bspots.push([px, py]);
     return [px, py];
+  }
+  /* اختبار حبر حقيقي: بنسأل الصفحة نفسها إذا كانت النقطة داخلة على حبر الحرف ولا لأ */
+  badgeOnInk(x, y) {
+    const el = this.inkEl;
+    if (!el || !el.getScreenCTM) return true;
+    try {
+      /* إحداثيات المسار من نفس مستوى الأب — عنصر النص عنده x/y خاصين بيه */
+      const ref = (el.parentNode && el.parentNode.getScreenCTM) ? el.parentNode : el;
+      const m = ref.getScreenCTM();
+      if (!m) return true;
+      const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f;
+      const hit = document.elementFromPoint(px, py);
+      if (!hit) return false;
+      const cls = (hit.className && hit.className.baseVal !== undefined) ? hit.className.baseVal : String(hit.className || '');
+      return /inkfill/.test(cls) || /pen|smark/.test(cls);
+    } catch (e) { return true; }
   }
   badge(pt, num, off) {
     const g = document.createElementNS(SVG_NS, 'g');
@@ -714,18 +726,56 @@ class Player {
       /* الرقم بيتحط على أول المرحلة نفسها، بإزاحة صغيرة بره الحبر */
       this._bspots = [];
       for (const s of this.segs) if (s.badge) { s.badge.remove(); s.badge = null; }
+      const _mgPE = marksGroup.style.pointerEvents;
+      marksGroup.style.pointerEvents = 'none';
       for (const s of this.segs) {
         if (s.isDot || !s.stage0) continue;
         const n = s.stage1 - s.stage0 + 1;
         for (let k = 0; k < n; k++) {
-          const target = s.len * k / n;
-          let pt = s.dabs[0], pi = 0;
-          for (let di = 0; di < s.dabs.length; di++) { const d = s.dabs[di]; if (d.s <= target) { pt = d; pi = di; } else break; }
+          /* الشارة جوّه شريحة مرحلتها من الضربة نفسها، وفي أبعد نقطة عن الشارات اللي اتحددت،
+             عشان كل رقم يقعد على حبر مرحلته وما يركبش على رقم تاني */
+          const L = s.dabs.length;
+          const mid = (k + 0.5) / n;
+          let best = null;
+          for (let di = 0; di < L; di++) {
+            const fr = L > 1 ? di / (L - 1) : 0;
+            if (fr < k / n - 1e-6 || fr > (k + 1) / n + 1e-6) continue;
+            const d = s.dabs[di];
+            const nx2 = s.dabs[di + 1] || d, pv = s.dabs[di - 1] || d;
+            const tdx = nx2.cx - pv.cx, tdy = nx2.cy - pv.cy;
+            const b0 = this.badgeSpot(d.cx, d.cy, tdx, tdy, true);
+            const bx0 = b0[0] - d.cx, by0 = b0[1] - d.cy;
+            const bl = Math.hypot(bx0, by0) || 1;
+            const vars = [[null, null, null]];
+            for (const RR of [4.4, 2.4, 0.8, 0]) {
+              vars.push([RR, bx0 / bl, by0 / bl]);
+              vars.push([RR, -bx0 / bl, -by0 / bl]);
+            }
+            for (const v of vars) {
+              const b = this.badgeSpot(d.cx, d.cy, tdx, tdy, true, v[0], v[1], v[2]);
+              let ink = 1e9;
+              for (const q of s.dabs) { const g = Math.hypot(b[0] - q.cx, b[1] - q.cy) - q.r; if (g < ink) ink = g; }
+              let md = 1e9;
+              for (const q of this._bspots) { const dd = Math.hypot(b[0] - q[0], b[1] - q[1]); if (dd < md) md = dd; }
+              for (const q of this._dots) { const dd = Math.hypot(b[0] - q[0], b[1] - q[1]) - 6.5; if (dd < md) md = dd; }
+              let dc = 1e9;
+              for (const q of s.dabs) { const g = Math.hypot(b[0] - q.cx, b[1] - q.cy); if (g < dc) dc = g; }
+              const flip = (v[1] !== null && (v[1] * bx0 + v[2] * by0) < 0) ? 2.5 : 0;
+              const cost = Math.max(0, dc - 1.2) * 110 - Math.min(md, 26) + Math.abs(fr - mid) * 3 + flip + (v[0] === null ? 0 : 0.6);
+              if (!best || cost < best.cost) best = { di: di, cost: cost, v: v, tdx: tdx, tdy: tdy };
+            }
+          }
+          if (!best) best = { di: 0, v: [null, null, null] };
+          const pi = best.di;
+          const pt = s.dabs[pi];
           const nx2 = s.dabs[pi + 1] || s.dabs[pi];
-          const bp2 = this.badgeSpot(pt.cx, pt.cy, nx2.cx - pt.cx, nx2.cy - pt.cy);
+          const pv = s.dabs[pi - 1] || s.dabs[pi];
+          const vv = best.v || [null, null, null];
+          const bp2 = this.badgeSpot(pt.cx, pt.cy, nx2.cx - pv.cx, nx2.cy - pv.cy, false, vv[0], vv[1], vv[2]);
           this.extraBadges.push({ el: this.badge([bp2[0], bp2[1]], s.stage0 + k, 0), stage: s.stage0 + k });
         }
       }
+      marksGroup.style.pointerEvents = _mgPE;
     }
     buildGhost(letter);
     this.apply(0);
