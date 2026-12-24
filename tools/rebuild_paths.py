@@ -191,6 +191,39 @@ def arclen(pts):
                                    for i in range(len(pts) - 1)]))
 
 
+
+def _bridge_components(mask, min_frac=0.12):
+    """يوصل أجزاء الحبر المتفصّلة (غير النقط) بخط رفيع، ويرجّع ماسك متصل."""
+    from skimage.draw import line
+    lab, n = ndimage.label(mask, structure=np.ones((3, 3)))
+    if n <= 1:
+        return mask
+    sizes = ndimage.sum(mask, lab, range(1, n + 1))
+    order = np.argsort(sizes)[::-1] + 1
+    big = order[0]
+    big_y = np.nonzero(lab == big)[0].mean()
+    keep = [big]
+    for ci in order[1:]:
+        ys, xs = np.nonzero(lab == ci)
+        if sizes[ci - 1] < min_frac * sizes[big - 1] and ys.mean() < big_y:
+            continue          # نقطة مفصولة فوق الجسم
+        keep.append(ci)
+    out = mask.copy()
+    base = (lab == keep[0])
+    for ci in keep[1:]:
+        comp = (lab == ci)
+        dy, dx = ndimage.distance_transform_edt(~base, return_indices=True)
+        ys, xs = np.nonzero(comp)
+        d = dy[ys, xs]
+        k = int(np.argmin(d))
+        y0, x0 = ys[k], xs[k]
+        y1, x1 = dx[0][y0, x0], dx[1][y0, x0]
+        rr, cc = line(y0, x0, int(y1), int(x1))
+        out[rr, cc] = True
+        base = base | comp
+        base[rr, cc] = True
+    return out
+
 def build_dabs(pts, nstages, dist, near_idx, dist_in):
     if len(pts) < 2:
         return None
@@ -244,11 +277,24 @@ def main():
             lab, n = ndimage.label(mask, structure=np.ones((3, 3)))
             if n == 0:
                 continue
+
             sizes = ndimage.sum(mask, lab, range(1, n + 1))
             body_i = int(np.argmax(sizes)) + 1
             body = (lab == body_i)
             sk = skeletonize(body)
             pts = trace_skeleton(sk, START.get(lid, 'top-right'))
+            def _jump(pp):
+                return max((math.dist(a[:2], b[:2]) for a, b in zip(pp, pp[1:])), default=0)
+            if len(pts) > 1 and _jump(pts) > 3 and n > 1:
+                md = _bridge_components(mask)
+                lab2, n2 = ndimage.label(md, structure=np.ones((3, 3)))
+                if n2:
+                    sz2 = ndimage.sum(md, lab2, range(1, n2 + 1))
+                    b2 = (lab2 == int(np.argmax(sz2)) + 1)
+                    sk2 = prune_spurs(skeletonize(b2)) if 'prune_spurs' in globals() else skeletonize(b2)
+                    p2 = trace_skeleton(sk2, START.get(lid, 'top-right'))
+                    if len(p2) > len(pts) and _jump(p2) < _jump(pts):
+                        pts, body = p2, b2
             if len(pts) >= 2:
                 from skimage.graph import route_through_array
                 cost = 1.0 + 50.0 * (~body)
@@ -299,8 +345,8 @@ def main():
             holders = []
             if script in paths and lid in paths[script] and 'iso' in paths[script][lid]:
                 holders.append(paths[script][lid]['iso'])
-            if isinstance(letter.get('iso'), dict):
-                holders.append(letter['iso'])
+            if script == 'naskh' and isinstance(letter.get('iso'), dict):
+                holders.append(letter['iso'])   # letters.iso هو شكل النسخ فقط
             for h in holders:
                 if not h or not h.get('dabs'):
                     continue
