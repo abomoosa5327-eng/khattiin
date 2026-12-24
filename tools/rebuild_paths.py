@@ -58,21 +58,31 @@ def render(letter, script):
 
 
 # نقطة بداية القلم لكل حرف — من قراءة الكراسة (docs/*-strokes.md)
+# البداية لكل حرف من الكراسة (docs/naskh-strokes.md):
+# د ص10: ١ الرأس، القلم يدخل من أعلى. ذ: لا صفحة، نفس هيئة د. ز ص11: ١ الأعلى يهبط.
+# ك ص18: ١ رأس الساق. ل ص19: ١ رأس الساق.
 START = {
-    'dal': 'top-left', 'dhal': 'top-left',
+    'dal': 'left', 'dhal': 'left', 'zay': 'top', 'kaf': 'top', 'lam': 'top',
     'hah': 'bottom-right', 'khah': 'bottom-right', 'jeem': 'top-right',
     'alif': 'top', 'tah': 'top-right', 'zah': 'top-right',
 }
 
 
 def _pick_start(pix, anchor):
+    # pix عناصرها (y, x)
     if anchor == 'top-left':
-        return min(pix, key=lambda p: (p[1], p[0]))
-    if anchor == 'top':
         return min(pix, key=lambda p: (p[0], p[1]))
+    if anchor == 'top':
+        return min(pix, key=lambda p: (p[0], -p[1]))
+    if anchor == 'top-right':
+        return min(pix, key=lambda p: (p[0], -p[1]))
     if anchor == 'bottom-right':
-        return max(pix, key=lambda p: (p[1], -p[0]))
-    return max(pix, key=lambda p: (p[1], -p[0]))
+        return max(pix, key=lambda p: (p[0], p[1]))
+    if anchor == 'left':
+        return min(pix, key=lambda p: (p[1], p[0]))
+    if anchor == 'bottom-left':
+        return max(pix, key=lambda p: (p[0], -p[1]))
+    return min(pix, key=lambda p: (p[0], -p[1]))
 
 
 def trace_skeleton(sk, anchor='top-right'):
