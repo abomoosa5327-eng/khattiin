@@ -62,7 +62,7 @@ def render(letter, script):
 # د ص10: ١ الرأس، القلم يدخل من أعلى. ذ: لا صفحة، نفس هيئة د. ز ص11: ١ الأعلى يهبط.
 # ك ص18: ١ رأس الساق. ل ص19: ١ رأس الساق.
 START = {
-    'dal': 'left', 'dhal': 'left', 'zay': 'top', 'kaf': 'top', 'lam': 'top',
+    'dal': 'top-right', 'dhal': 'top-right', 'zay': 'top', 'kaf': 'top', 'lam': 'top',
     'hah': 'bottom-right', 'khah': 'bottom-right', 'jeem': 'top-right',
     'alif': 'top', 'tah': 'top-right', 'zah': 'top-right',
 }
