@@ -242,9 +242,9 @@ def main():
             if len(pts) < 3:
                 print('SKIP', script, lid)
                 continue
-            pts = rdp(pts, 1.2)
+            pts = rdp(pts, 0.4)
             pts = smooth(pts, 3)
-            pts = resample_pts(pts, 1.6)
+            pts = resample_pts(pts, 0.5)
             pts = smooth(pts, 2)
             dist_raw, near_idx = ndimage.distance_transform_edt(~body, return_indices=True)
             dist = dist_raw / S
