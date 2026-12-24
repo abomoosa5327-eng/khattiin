@@ -55,8 +55,8 @@ def main():
                     d.text((x0 + 5, y0 - 5), str(si + 1), fill=(0, 120, 0))
                 else:
                     x0, y0 = pts[0]
-                    r = max(2.5, st[0][2] * SCALE)
-                    d.ellipse([x0 - r, y0 - r, x0 + r, y0 + r], outline=(210, 30, 30), width=2)
+                    r = max(1.2, st[0][2] * SCALE)
+                    d.ellipse([x0 - r, y0 - r, x0 + r, y0 + r], outline=(215, 60, 60), width=1)
             sheet.paste(cell, ((i % COLS) * CELL, (i // COLS) * CELL))
         out = '/workspace/out/phase1/preview-%s.png' % script
         sheet.save(out)
