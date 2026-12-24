@@ -249,10 +249,26 @@ def main():
             body = (lab == body_i)
             sk = skeletonize(body)
             pts = trace_skeleton(sk, START.get(lid, 'top-right'))
+            if len(pts) >= 2:
+                from skimage.graph import route_through_array
+                cost = 1.0 + 50.0 * (~body)
+                fixed = [pts[0]]
+                for a, b in zip(pts, pts[1:]):
+                    if math.hypot(b[0] - a[0], b[1] - a[1]) > 3.0:
+                        pa = (int(round((a[1] + PAD) * S)), int(round((a[0] + PAD) * S)))
+                        pb = (int(round((b[1] + PAD) * S)), int(round((b[0] + PAD) * S)))
+                        try:
+                            path_, _ = route_through_array(cost, pa, pb, fully_connected=True, geometric=True)
+                            for (yy, xx) in path_[1:-1]:
+                                fixed.append((float(xx) / S - PAD, float(yy) / S - PAD))
+                        except Exception:
+                            pass
+                    fixed.append(b)
+                pts = fixed
             if len(pts) < 3:
                 print('SKIP', script, lid)
                 continue
-            pts = rdp(pts, 0.4)
+            # rdp معطّل: بيحوّل المنحنى لوتر مستقيم (قفزة 14 وحدة في ذال)
             pts = smooth(pts, 3)
             pts = resample_pts(pts, 0.5)
             pts = smooth(pts, 2)
