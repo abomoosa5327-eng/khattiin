@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """جدول الحروف: البداية، الاتجاه، عدد الضربات، عدد النقط، ومقارنة بصفحة الكراسة."""
-import re, json, sys
+import re, json, sys, math
 
 NK_PAGE = {'alif': 7, 'ba': 8, 'ta': 8, 'tha': 8, 'jeem': 9, 'hah': 9, 'khah': 9,
            'dal': 10, 'dhal': None, 'ra': 11, 'zay': 11, 'seen': 12, 'sheen': 12,
@@ -26,8 +26,11 @@ def main():
     ns = {}
     exec(compile(src, 'rb', 'exec'), ns)
     start = ns['START']
-    rows = ['| # | الحرف | الخط | الصفحة | البداية | عدد الضربات | النقط | نقاط كل ضربة |',
-            '|---|-------|------|--------|---------|--------------|-------|---------------|']
+    stages_tbl = ns['STAGES']
+    AR = {'top': 'أعلى', 'top-right': 'أعلى-يمين', 'top-left': 'أعلى-يسار',
+          'left': 'يسار', 'bottom-right': 'أسفل-يمين', 'bottom-left': 'أسفل-يسار'}
+    rows = ['| # | الحرف | الخط | الصفحة | البداية | اتجاه أول مرحلة | مراحل الكراسة | حركات القلم | النقط | أقصى فجوة بين المراحل | نقاط كل مرحلة |',
+            '|---|-------|------|--------|---------|-----------------|----------------|--------------|-------|------------------------|-----------------|']
     i = 0
     for script in ('naskh', 'ruq'):
         for letter in L:
@@ -52,10 +55,14 @@ def main():
                 direction = (vert + ' ' + horiz).strip()
             else:
                 direction = '—'
-            rows.append('| %d | %s | %s | %s | %s | %d | %d | %s |' % (
+            gap = 0.0
+            for a, b in zip(body, body[1:]):
+                gap = max(gap, math.dist(a[-1][:2], b[0][:2]))
+            rows.append('| %d | %s | %s | %s | %s | %s | %d | %d | %d | %.2f | %s |' % (
                 i, letter['ch'], 'نسخ' if script == 'naskh' else 'رقعة',
                 ('ص%d' % page) if page else 'لا صفحة',
-                direction + ' / ' + start.get(lid, 'top-right'), len(dabs), dots,
+                AR.get(start.get(lid, 'top-right'), start.get(lid, 'top-right')), direction,
+                stages_tbl[script].get(lid, len(body)), 1 + dots, dots, gap,
                 '، '.join(str(len(d)) for d in body)))
     out = '/workspace/out/phase1/letters-table.md'
     open(out, 'w', encoding='utf-8').write('# جدول الحروف — البداية والاتجاه وعدد الضربات\n\n' + '\n'.join(rows) + '\n')
