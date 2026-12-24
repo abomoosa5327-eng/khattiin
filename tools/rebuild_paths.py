@@ -57,13 +57,31 @@ def render(letter, script):
     return np.array(im) > 110
 
 
-def trace_skeleton(sk):
-    """يمشي على الهيكل من أقصى اليمين/الأعلى ويغطي أكبر قدر منه."""
+# نقطة بداية القلم لكل حرف — من قراءة الكراسة (docs/*-strokes.md)
+START = {
+    'dal': 'top-left', 'dhal': 'top-left',
+    'hah': 'bottom-right', 'khah': 'bottom-right', 'jeem': 'top-right',
+    'alif': 'top', 'tah': 'top-right', 'zah': 'top-right',
+}
+
+
+def _pick_start(pix, anchor):
+    if anchor == 'top-left':
+        return min(pix, key=lambda p: (p[1], p[0]))
+    if anchor == 'top':
+        return min(pix, key=lambda p: (p[0], p[1]))
+    if anchor == 'bottom-right':
+        return max(pix, key=lambda p: (p[1], -p[0]))
+    return max(pix, key=lambda p: (p[1], -p[0]))
+
+
+def trace_skeleton(sk, anchor='top-right'):
+    """يمشي على الهيكل من نقطة البداية المحددة ويغطي أكبر قدر منه."""
     ys, xs = np.nonzero(sk)
     if len(xs) == 0:
         return []
     pix = set(zip(ys.tolist(), xs.tolist()))
-    start = max(pix, key=lambda p: (p[1], -p[0]))
+    start = _pick_start(pix, anchor)
 
     def bfs(src, targets):
         prev = {src: None}
@@ -220,7 +238,7 @@ def main():
             body_i = int(np.argmax(sizes)) + 1
             body = (lab == body_i)
             sk = skeletonize(body)
-            pts = trace_skeleton(sk)
+            pts = trace_skeleton(sk, START.get(lid, 'top-right'))
             if len(pts) < 3:
                 print('SKIP', script, lid)
                 continue

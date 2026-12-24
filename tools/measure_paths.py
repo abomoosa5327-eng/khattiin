@@ -11,7 +11,7 @@
 
 يطبع جدولًا، ويعيد رمز خروج 1 لو فيه حرف فاشل.
 """
-import re, json, sys
+import re, json, sys, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
@@ -47,7 +47,13 @@ def measure(letter, script, dabs):
                    for p in pts])
     widths = [p[2] for d in dabs for p in d]
     halfw = float(np.mean(widths)) if widths else 1.0
+    body = [d for d in dabs if len(d) > 1]
+    gaps = []
+    for i in range(len(body) - 1):
+        a, b = body[i][-1], body[i + 1][0]
+        gaps.append(math.hypot(b[0] - a[0], b[1] - a[1]))
     return {
+        'gap': max(gaps) if gaps else 0.0,
         'n': len(ds),
         'out': float((ds > TOL).mean() * 100),
         'max': float(ds.max()),
@@ -61,7 +67,7 @@ def main():
     P = load('src/paths.js', 'PATHS', r'const %s\s*=\s*(\{.*\});')
     by = {l['id']: l for l in L}
     fails = []
-    print('script letter  out%   max   mean  halfw  verdict')
+    print('script letter  out%   max   mean  halfw   gap  verdict')
     for script in ('naskh', 'ruq'):
         for l in L:
             lid = l['id']
@@ -76,8 +82,8 @@ def main():
             if not m:
                 continue
             ok = (m['out'] < 0.5) and (m['max'] <= m['halfw'])
-            print('%-6s %-6s %6.1f %5.2f %6.2f %5.2f  %s' %
-                  (script, lid, m['out'], m['max'], m['mean'], m['halfw'],
+            print('%-6s %-6s %6.1f %5.2f %6.2f %5.2f %5.2f  %s' %
+                  (script, lid, m['out'], m['max'], m['mean'], m['halfw'], m['gap'],
                    'OK' if ok else 'FAIL'))
             if not ok:
                 fails.append((script, lid, round(m['out'], 1), round(m['max'], 2)))
