@@ -37,10 +37,23 @@ def render(letter, script):
     return np.array(im) > 110
 
 
+def _densify(dab, step=0.2):
+    out = []
+    for a, b in zip(dab, dab[1:]):
+        L = math.dist(a[:2], b[:2])
+        n = max(1, int(L / step))
+        for k in range(n):
+            t = k / n
+            out.append([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2]])
+    if dab:
+        out.append(dab[-1])
+    return out
+
+
 def measure(letter, script, dabs):
     mask = render(letter, script)
     dist = ndimage.distance_transform_edt(~mask) / S   # بالوحدات
-    pts = [p for d in dabs for p in d]
+    pts = [p for d in dabs for p in (_densify(d) if len(d) > 1 else d)]
     if not pts:
         return None
     ds = np.array([dist[int(round((p[1] + PAD) * S)), int(round((p[0] + PAD) * S))]

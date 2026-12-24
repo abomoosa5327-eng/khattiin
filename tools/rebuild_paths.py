@@ -281,6 +281,21 @@ def main():
                 for d in h['dabs']:
                     if len(d) == 1:
                         continue
+                    # إغلاق الوتر: أي قطعة أطول من 2 وحدة تُملأ بنقاط تُسقط على الحبر
+                    nd = [d[0]]
+                    for a, b in zip(d, d[1:]):
+                        L2 = math.dist(a[:2], b[:2])
+                        k = max(1, int(math.ceil(L2 / 1.6)))
+                        for j in range(1, k):
+                            t = j / k
+                            mx = a[0] + (b[0] - a[0]) * t
+                            my = a[1] + (b[1] - a[1]) * t
+                            cy = int(round((my + PAD) * S)); cx = int(round((mx + PAD) * S))
+                            cy = min(max(cy, 0), mask.shape[0] - 1); cx = min(max(cx, 0), mask.shape[1] - 1)
+                            ny, nx = int(near[0][cy, cx]), int(near[1][cy, cx])
+                            nd.append([round(nx / S - PAD, 2), round(ny / S - PAD, 2), a[2]])
+                        nd.append(b)
+                    d[:] = nd
                     for pt in d:
                         cy = int(round((pt[1] + PAD) * S))
                         cx = int(round((pt[0] + PAD) * S))
