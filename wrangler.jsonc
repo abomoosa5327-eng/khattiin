@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers: static site, no build step
+  "name": "khattiin",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}

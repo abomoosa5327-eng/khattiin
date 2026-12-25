@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>خطِّين — تعلّم كتابة الحروف</title>
+<meta name="claude:search" content="Khattiin (خطِّين) teaches people to write the 28 Arabic letters by hand in two scripts, Naskh and Ruqʿah. The learner watches a pen draw each letter step by step with arrows and chalk sound, traces it, then writes it on a white board and gets a score for shape, direction, dots and size. It also has example words and a five-letter test, in green and gold, in Arabic, English and Spanish.">
+<meta name="description" content="تعلّم كتابة الحروف العربية بخطَّي النسخ والرقعة: شاهد القلم، تتبّع المسار، اكتب بنفسك وخذ درجتك.">
+<meta name="theme-color" content="#17380F">
+<meta property="og:title" content="خطِّين — تعلّم كتابة الحروف العربية">
+<meta property="og:image" content="img/share.jpg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32"><link rel="icon" href="img/favicon-64.png" sizes="64x64"><link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/readex-pro-arabic-400-normal.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/aref-ruqaa-arabic-700-normal.woff2">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main" data-t="skip">انتقل إلى المحتوى</a>
+<header id="top">
+  <a class="brand" href="#home" aria-label="خطِّين"><img src="img/logo-on-green.png" alt="خطِّين — النسخ والرقعة" width="563" height="399"></a>
+  <nav><a href="#home" data-nav="home" data-t="home">الحروف</a><a href="#test" data-nav="test" data-t="navT">اختبار</a></nav>
+  <div class="tools"><button id="bSound" class="ic" type="button" aria-pressed="true"></button><button id="bTheme" class="ic" type="button" aria-pressed="false"></button><button id="bLang" class="ic lg" type="button" aria-expanded="false" aria-controls="langs"></button><button id="bSet" class="ic" type="button" aria-expanded="false" aria-controls="settings"></button></div>
+</header>
+<div id="langs" hidden role="group"></div>
+<aside id="settings" hidden role="dialog"></aside>
+<main id="main" tabindex="-1"></main>
+<footer id="foot"></footer>
+<div id="live" class="vh" aria-live="polite"></div>
+<noscript><p style="padding:24px">يحتاج هذا الموقع إلى تشغيل جافاسكربت.</p></noscript>
+<script src="i18n.js"></script><script src="gloss.js"></script><script src="data.js"></script><script src="sound.js"></script><script src="engine.js"></script><script src="app.js"></script>
+</body>
+</html>
